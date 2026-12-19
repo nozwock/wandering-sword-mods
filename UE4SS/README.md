@@ -1,4 +1,4 @@
-# [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) Mods
+# [UE4SS] Mods
 
 ## Installation
 
@@ -16,3 +16,6 @@
 2. Place the mod folder into the `<GameFolder>/<GameName>/Binaries/Win64/ue4ss/Mods/` folder.
 
 Refer to [Basic Installation](https://github.com/UE4SS-RE/RE-UE4SS?tab=readme-ov-file#basic-installation) for further details.
+
+[ue4ss]: https://github.com/UE4SS-RE/RE-UE4SS
+[ue4ss-4.0.0]: https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip
