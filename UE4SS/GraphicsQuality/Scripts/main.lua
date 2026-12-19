@@ -8,6 +8,7 @@ local CUSTOM_CATEGORY_ID = 99
 
 local QUALITY_PRESET_HIGH = "High"
 local QUALITY_PRESET_LOW = "Low"
+local QUALITY_PRESET_CUSTOM = "Custom"
 
 local FPS_PRESET_30 = "30"
 local FPS_PRESET_60 = "60"
@@ -143,25 +144,37 @@ local function getCurrentLangCode()
 	return ENeoL10NCode.EN
 end
 
+local function matchesQualityPreset(gus, preset)
+	return gus:GetViewDistanceQuality() == preset.ViewDistanceQuality
+		and gus:GetAntiAliasingQuality() == preset.AntiAliasingQuality
+		and gus:GetShadowQuality() == preset.ShadowQuality
+		and gus:GetPostProcessingQuality() == preset.PostProcessQuality
+		and gus:GetTextureQuality() == preset.TextureQuality
+		and gus:GetVisualEffectQuality() == preset.EffectsQuality
+		and gus:GetFoliageQuality() == preset.FoliageQuality
+		and gus:GetShadingQuality() == preset.ShadingQuality
+end
+
 local function detectQualityPreset(gus)
 	if not gus then
 		return QUALITY_PRESET_HIGH
 	end
 
-	local low = QUALITY_PRESETS[QUALITY_PRESET_LOW]
-	local matchesLow = gus:GetViewDistanceQuality() == low.ViewDistanceQuality
-		and gus:GetAntiAliasingQuality() == low.AntiAliasingQuality
-		and gus:GetShadowQuality() == low.ShadowQuality
-		and gus:GetPostProcessingQuality() == low.PostProcessQuality
-		and gus:GetTextureQuality() == low.TextureQuality
-		and gus:GetVisualEffectQuality() == low.EffectsQuality
-		and gus:GetFoliageQuality() == low.FoliageQuality
-		and gus:GetShadingQuality() == low.ShadingQuality
+	if matchesQualityPreset(gus, QUALITY_PRESETS[QUALITY_PRESET_HIGH]) then
+		return QUALITY_PRESET_HIGH
+	end
+	if matchesQualityPreset(gus, QUALITY_PRESETS[QUALITY_PRESET_LOW]) then
+		return QUALITY_PRESET_LOW
+	end
 
-	return matchesLow and QUALITY_PRESET_LOW or QUALITY_PRESET_HIGH
+	return QUALITY_PRESET_CUSTOM
 end
 
 local function applyQualityPreset(presetKey)
+	if presetKey == QUALITY_PRESET_CUSTOM then
+		return
+	end
+
 	local preset = QUALITY_PRESETS[presetKey]
 	if not preset then
 		log("Unknown quality preset: " .. tostring(presetKey))
@@ -229,22 +242,31 @@ local CUSTOM_ROWS = {
 	{
 		name = "Quality",
 		lineId = 99,
-		order = { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW },
+		order = { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW, QUALITY_PRESET_CUSTOM },
+		getOptions = function(currentKey)
+			if currentKey == QUALITY_PRESET_CUSTOM then
+				return { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW, QUALITY_PRESET_CUSTOM }
+			end
+			return { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW }
+		end,
 		labelsByLang = {
 			[ENeoL10NCode.ZH_Hans] = {
 				Title = "画质",
 				[QUALITY_PRESET_HIGH] = "高",
 				[QUALITY_PRESET_LOW] = "低",
+				[QUALITY_PRESET_CUSTOM] = "自定义",
 			},
 			[ENeoL10NCode.ZH_Hant] = {
 				Title = "画质",
 				[QUALITY_PRESET_HIGH] = "高",
 				[QUALITY_PRESET_LOW] = "低",
+				[QUALITY_PRESET_CUSTOM] = "自定义",
 			},
 			[ENeoL10NCode.EN] = {
 				Title = "Quality",
 				[QUALITY_PRESET_HIGH] = "High",
 				[QUALITY_PRESET_LOW] = "Low",
+				[QUALITY_PRESET_CUSTOM] = "Custom",
 			},
 		},
 		detect = detectQualityPreset,
@@ -335,6 +357,7 @@ local function syncRowItem(item, row)
 
 	local labels = getRowLabels(row)
 	local currentKey = row.detect(getGameUserSettings())
+	local options = row.getOptions and row.getOptions(currentKey) or row.order
 
 	local textLib = StaticFindObject("/Script/Engine.Default__KismetTextLibrary")
 	if textLib and textLib:IsValid() and item.TXT_Title and item.TXT_Title:IsValid() then
@@ -343,9 +366,9 @@ local function syncRowItem(item, row)
 
 	isSyncing = true
 	local ok, err = pcall(function()
-		local needsRebuild = cb:GetOptionCount() ~= #row.order
+		local needsRebuild = cb:GetOptionCount() ~= #options
 		if not needsRebuild then
-			for i, key in ipairs(row.order) do
+			for i, key in ipairs(options) do
 				if toLuaString(cb:GetOptionAtIndex(i - 1)) ~= labels[key] then
 					needsRebuild = true
 					break
@@ -355,7 +378,7 @@ local function syncRowItem(item, row)
 
 		if needsRebuild then
 			cb:ClearOptions()
-			for _, key in ipairs(row.order) do
+			for _, key in ipairs(options) do
 				cb:AddOption(labels[key])
 			end
 		end
@@ -528,7 +551,10 @@ local function ensureHooksRegistered()
 		local ok, err = pcall(row.apply, presetKey)
 		if not ok then
 			log("Selection hook error (" .. row.name .. "): " .. tostring(err))
+			return
 		end
+
+		syncRowItem(item, row)
 	end)
 
 	hooksRegistered = true
