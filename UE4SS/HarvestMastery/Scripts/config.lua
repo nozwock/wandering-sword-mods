@@ -2,10 +2,17 @@ local M = require("model")
 
 return {
 	-- Multipliers (minimum 1.0)
-	GatherFactor = 3.0,
-	FishingFactor = {
-		Exp = 5.0,
-		Yield = {
+	Gather = {
+		Multiplier = 3.0,
+		Types = {
+			[M.EGatherType.Mineral] = true,
+			[M.EGatherType.Wood] = true,
+			[M.EGatherType.Grass] = true,
+		},
+	},
+	Fishing = {
+		ExpMultiplier = 5.0,
+		YieldMultipliers = {
 			[M.EItemQuality.White] = 16.0,
 			[M.EItemQuality.Green] = 12.0,
 			[M.EItemQuality.Blue] = 8.0,
@@ -13,11 +20,5 @@ return {
 			[M.EItemQuality.DarkGold] = 4.0,
 			[M.EItemQuality.Red] = 2.0,
 		},
-	},
-
-	GatherTypes = {
-		[M.EGatherType.Mineral] = true,
-		[M.EGatherType.Wood] = true,
-		[M.EGatherType.Grass] = true,
 	},
 }

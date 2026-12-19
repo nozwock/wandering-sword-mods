@@ -13,18 +13,21 @@ local function log(message)
 end
 
 ---@param value number
-local function clampFactor(value)
+local function clampMultiplier(value)
 	return math.max(1.0, tonumber(value) or 1.0)
 end
 
 local function normalizeConfig()
-	Config.GatherFactor = clampFactor(Config.GatherFactor)
-	Config.FishingFactor = Config.FishingFactor or {}
-	Config.FishingFactor.Exp = clampFactor(Config.FishingFactor.Exp)
-	Config.FishingFactor.Yield = Config.FishingFactor.Yield or {}
+	Config.Gather = Config.Gather or {}
+	Config.Gather.Multiplier = clampMultiplier(Config.Gather.Multiplier)
+	Config.Gather.Types = Config.Gather.Types or {}
 
-	for quality, factor in pairs(Config.FishingFactor.Yield) do
-		Config.FishingFactor.Yield[quality] = clampFactor(factor)
+	Config.Fishing = Config.Fishing or {}
+	Config.Fishing.ExpMultiplier = clampMultiplier(Config.Fishing.ExpMultiplier)
+	Config.Fishing.YieldMultipliers = Config.Fishing.YieldMultipliers or {}
+
+	for quality, multiplier in pairs(Config.Fishing.YieldMultipliers) do
+		Config.Fishing.YieldMultipliers[quality] = clampMultiplier(multiplier)
 	end
 end
 
@@ -38,14 +41,14 @@ local function modifyGatherTable(dataTable)
 	local modifiedCount = 0
 
 	dataTable:ForEachRow(function(rowName, row)
-		if not Config.GatherTypes[row.GatherType] then
+		if not Config.Gather.Types[row.GatherType] then
 			return
 		end
 
 		for i = 1, #row.Actions do
 			local action = row.Actions[i].Action
 			if action then
-				action.Num = action.Num * Config.GatherFactor
+				action.Num = action.Num * Config.Gather.Multiplier
 				modifiedCount = modifiedCount + 1
 			end
 		end
@@ -63,7 +66,7 @@ local function modifyFishingTable(dataTable)
 	local modifiedCount = 0
 
 	dataTable:ForEachRow(function(rowName, row)
-		row.Exp = row.Exp * Config.FishingFactor.Exp
+		row.Exp = row.Exp * Config.Fishing.ExpMultiplier
 		modifiedCount = modifiedCount + 1
 	end)
 
@@ -103,8 +106,8 @@ local function registerFishingHooks(itemsTable)
 			local oldNum = s.Num
 			local row = itemsTable:IsValid() and itemsTable:FindRow(tostring(s.Id)) or nil
 			local quality = row and tonumber(row.Quality) or nil
-			local factor = (quality and Config.FishingFactor.Yield[quality]) or 1.0
-			s.Num = oldNum * factor
+			local multiplier = (quality and Config.Fishing.YieldMultipliers[quality]) or 1.0
+			s.Num = oldNum * multiplier
 			-- log(string.format("Item %d (quality %s): %.0f -> %.0f", s.Id, tostring(quality), oldNum, s.Num))
 			pendingFishYield = false
 		end
