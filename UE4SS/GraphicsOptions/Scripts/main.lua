@@ -10,6 +10,20 @@ local QUALITY_PRESET_HIGH = "High"
 local QUALITY_PRESET_LOW = "Low"
 local QUALITY_PRESET_CUSTOM = "Custom"
 
+local SCALE_PRESET_50 = "50"
+local SCALE_PRESET_75 = "75"
+local SCALE_PRESET_100 = "100"
+
+local SHADOW_PRESET_LOW = "Low"
+local SHADOW_PRESET_MEDIUM = "Medium"
+local SHADOW_PRESET_HIGH = "High"
+local SHADOW_PRESET_EPIC = "Epic"
+
+local AA_PRESET_OFF = "Off"
+local AA_PRESET_LOW = "Low"
+local AA_PRESET_MEDIUM = "Medium"
+local AA_PRESET_HIGH = "High"
+
 local FPS_PRESET_30 = "30"
 local FPS_PRESET_60 = "60"
 local FPS_PRESET_NONE = "None"
@@ -77,6 +91,26 @@ local QUALITY_PRESETS = {
 	},
 }
 
+local SCALE_VALUES = {
+	[SCALE_PRESET_50] = 50.0,
+	[SCALE_PRESET_75] = 75.0,
+	[SCALE_PRESET_100] = 100.0,
+}
+
+local SHADOW_VALUES = {
+	[SHADOW_PRESET_LOW] = 0,
+	[SHADOW_PRESET_MEDIUM] = 1,
+	[SHADOW_PRESET_HIGH] = 2,
+	[SHADOW_PRESET_EPIC] = 3,
+}
+
+local AA_VALUES = {
+	[AA_PRESET_OFF] = 0,
+	[AA_PRESET_LOW] = 1,
+	[AA_PRESET_MEDIUM] = 2,
+	[AA_PRESET_HIGH] = 3,
+}
+
 local FPS_PRESETS = {
 	[FPS_PRESET_30] = 30.0,
 	[FPS_PRESET_60] = 60.0,
@@ -131,6 +165,26 @@ local function getGameUserSettings()
 	return gus
 end
 
+local function commitSettings(gus, message)
+	gus:ApplyNonResolutionSettings()
+	gus:SaveSettings()
+	log(message)
+end
+
+local function getResolutionScaleValue(gus)
+	if not gus then
+		return nil
+	end
+	local norm, val, minV, maxV = {}, {}, {}, {}
+	local ok = pcall(function()
+		gus:GetResolutionScaleInformationEx(norm, val, minV, maxV)
+	end)
+	if ok and type(val.CurrentScaleValue) == "number" then
+		return val.CurrentScaleValue
+	end
+	return nil
+end
+
 local function getCurrentLangCode()
 	local l10n = StaticFindObject("/Script/NeoUI.Default__NeoUIL10NCenter")
 	if l10n and l10n:IsValid() then
@@ -145,6 +199,11 @@ local function getCurrentLangCode()
 end
 
 local function matchesQualityPreset(gus, preset)
+	local scale = getResolutionScaleValue(gus)
+	if scale ~= nil and math.abs(scale - preset.ResolutionQuality) >= 0.5 then
+		return false
+	end
+
 	return gus:GetViewDistanceQuality() == preset.ViewDistanceQuality
 		and gus:GetAntiAliasingQuality() == preset.AntiAliasingQuality
 		and gus:GetShadowQuality() == preset.ShadowQuality
@@ -197,10 +256,100 @@ local function applyQualityPreset(presetKey)
 	gus:SetFoliageQuality(preset.FoliageQuality)
 	gus:SetShadingQuality(preset.ShadingQuality)
 
-	gus:ApplyNonResolutionSettings()
-	gus:SaveSettings()
+	commitSettings(gus, "Applied quality preset: " .. presetKey)
+end
 
-	log("Applied quality preset: " .. presetKey)
+local function detectResolutionScalePreset(gus)
+	local scale = getResolutionScaleValue(gus)
+	if scale == nil then
+		return SCALE_PRESET_100
+	end
+
+	if scale <= 62.5 then
+		return SCALE_PRESET_50
+	elseif scale <= 87.5 then
+		return SCALE_PRESET_75
+	end
+	return SCALE_PRESET_100
+end
+
+local function applyResolutionScalePreset(presetKey)
+	local value = SCALE_VALUES[presetKey]
+	if value == nil then
+		log("Unknown resolution scale preset: " .. tostring(presetKey))
+		return
+	end
+
+	local gus = getGameUserSettings()
+	if not gus then
+		log("UGameUserSettings is not available.")
+		return
+	end
+
+	gus:SetResolutionScaleValueEx(value)
+	commitSettings(gus, "Applied resolution scale: " .. presetKey .. "%")
+end
+
+local function detectLevelPreset(value, keyByValue, fallback)
+	return keyByValue[value] or fallback
+end
+
+local SHADOW_KEYS_BY_VALUE = {}
+for k, v in pairs(SHADOW_VALUES) do
+	SHADOW_KEYS_BY_VALUE[v] = k
+end
+
+local AA_KEYS_BY_VALUE = {}
+for k, v in pairs(AA_VALUES) do
+	AA_KEYS_BY_VALUE[v] = k
+end
+
+local function detectShadowPreset(gus)
+	if not gus then
+		return SHADOW_PRESET_EPIC
+	end
+	return detectLevelPreset(gus:GetShadowQuality(), SHADOW_KEYS_BY_VALUE, SHADOW_PRESET_EPIC)
+end
+
+local function applyShadowPreset(presetKey)
+	local level = SHADOW_VALUES[presetKey]
+	if level == nil then
+		log("Unknown shadow quality preset: " .. tostring(presetKey))
+		return
+	end
+
+	local gus = getGameUserSettings()
+	if not gus then
+		log("UGameUserSettings is not available.")
+		return
+	end
+
+	gus:SetShadowQuality(level)
+	commitSettings(gus, "Applied shadow quality: " .. presetKey .. " (" .. tostring(level) .. ")")
+end
+
+local function detectAntiAliasingPreset(gus)
+	if not gus then
+		return AA_PRESET_HIGH
+	end
+	return detectLevelPreset(gus:GetAntiAliasingQuality(), AA_KEYS_BY_VALUE, AA_PRESET_HIGH)
+end
+
+local function applyAntiAliasingPreset(presetKey)
+	local level = AA_VALUES[presetKey]
+	if level == nil then
+		log("Unknown anti-aliasing preset: " .. tostring(presetKey))
+		return
+	end
+
+	local gus = getGameUserSettings()
+	if not gus then
+		log("UGameUserSettings is not available.")
+		return
+	end
+
+	gus:SetAntiAliasingQuality(level)
+	commitSettings(gus, "Applied anti-aliasing: " .. presetKey .. " (" .. tostring(level) .. ")")
 end
 
 local function detectFpsPreset(gus)
@@ -232,11 +381,45 @@ local function applyFpsPreset(presetKey)
 	end
 
 	gus:SetFrameRateLimit(limit)
-	gus:ApplyNonResolutionSettings()
-	gus:SaveSettings()
-
-	log("Applied FPS limit: " .. presetKey .. " (" .. tostring(limit) .. ")")
+	commitSettings(gus, "Applied FPS limit: " .. presetKey .. " (" .. tostring(limit) .. ")")
 end
+
+local ZH_QUALITY_LABELS = {
+	Title = "画质",
+	[QUALITY_PRESET_HIGH] = "高",
+	[QUALITY_PRESET_LOW] = "低",
+	[QUALITY_PRESET_CUSTOM] = "自定义",
+}
+
+local ZH_SCALE_LABELS = {
+	Title = "分辨率缩放",
+	[SCALE_PRESET_50] = "50%",
+	[SCALE_PRESET_75] = "75%",
+	[SCALE_PRESET_100] = "100%",
+}
+
+local ZH_SHADOW_LABELS = {
+	Title = "阴影质量",
+	[SHADOW_PRESET_LOW] = "低",
+	[SHADOW_PRESET_MEDIUM] = "中",
+	[SHADOW_PRESET_HIGH] = "高",
+	[SHADOW_PRESET_EPIC] = "极高",
+}
+
+local ZH_AA_LABELS = {
+	Title = "抗锯齿",
+	[AA_PRESET_OFF] = "关",
+	[AA_PRESET_LOW] = "低",
+	[AA_PRESET_MEDIUM] = "中",
+	[AA_PRESET_HIGH] = "高",
+}
+
+local ZH_FPS_LABELS = {
+	Title = "帧率上限",
+	[FPS_PRESET_30] = "30",
+	[FPS_PRESET_60] = "60",
+	[FPS_PRESET_NONE] = "无",
+}
 
 local CUSTOM_ROWS = {
 	{
@@ -250,18 +433,8 @@ local CUSTOM_ROWS = {
 			return { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW }
 		end,
 		labelsByLang = {
-			[ENeoL10NCode.ZH_Hans] = {
-				Title = "画质",
-				[QUALITY_PRESET_HIGH] = "高",
-				[QUALITY_PRESET_LOW] = "低",
-				[QUALITY_PRESET_CUSTOM] = "自定义",
-			},
-			[ENeoL10NCode.ZH_Hant] = {
-				Title = "画质",
-				[QUALITY_PRESET_HIGH] = "高",
-				[QUALITY_PRESET_LOW] = "低",
-				[QUALITY_PRESET_CUSTOM] = "自定义",
-			},
+			[ENeoL10NCode.ZH_Hans] = ZH_QUALITY_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_QUALITY_LABELS,
 			[ENeoL10NCode.EN] = {
 				Title = "Quality",
 				[QUALITY_PRESET_HIGH] = "High",
@@ -273,22 +446,65 @@ local CUSTOM_ROWS = {
 		apply = applyQualityPreset,
 	},
 	{
+		name = "ResolutionScale",
+		lineId = 101,
+		order = { SCALE_PRESET_50, SCALE_PRESET_75, SCALE_PRESET_100 },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = ZH_SCALE_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_SCALE_LABELS,
+			[ENeoL10NCode.EN] = {
+				Title = "Resolution Scale",
+				[SCALE_PRESET_50] = "50%",
+				[SCALE_PRESET_75] = "75%",
+				[SCALE_PRESET_100] = "100%",
+			},
+		},
+		detect = detectResolutionScalePreset,
+		apply = applyResolutionScalePreset,
+	},
+	{
+		name = "ShadowQuality",
+		lineId = 102,
+		order = { SHADOW_PRESET_LOW, SHADOW_PRESET_MEDIUM, SHADOW_PRESET_HIGH, SHADOW_PRESET_EPIC },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = ZH_SHADOW_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_SHADOW_LABELS,
+			[ENeoL10NCode.EN] = {
+				Title = "Shadow Quality",
+				[SHADOW_PRESET_LOW] = "Low",
+				[SHADOW_PRESET_MEDIUM] = "Medium",
+				[SHADOW_PRESET_HIGH] = "High",
+				[SHADOW_PRESET_EPIC] = "Epic",
+			},
+		},
+		detect = detectShadowPreset,
+		apply = applyShadowPreset,
+	},
+	{
+		name = "AntiAliasing",
+		lineId = 103,
+		order = { AA_PRESET_OFF, AA_PRESET_LOW, AA_PRESET_MEDIUM, AA_PRESET_HIGH },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = ZH_AA_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_AA_LABELS,
+			[ENeoL10NCode.EN] = {
+				Title = "Anti-Aliasing",
+				[AA_PRESET_OFF] = "Off",
+				[AA_PRESET_LOW] = "Low",
+				[AA_PRESET_MEDIUM] = "Medium",
+				[AA_PRESET_HIGH] = "High",
+			},
+		},
+		detect = detectAntiAliasingPreset,
+		apply = applyAntiAliasingPreset,
+	},
+	{
 		name = "FPSLimit",
 		lineId = 100,
 		order = { FPS_PRESET_30, FPS_PRESET_60, FPS_PRESET_NONE },
 		labelsByLang = {
-			[ENeoL10NCode.ZH_Hans] = {
-				Title = "帧率上限",
-				[FPS_PRESET_30] = "30",
-				[FPS_PRESET_60] = "60",
-				[FPS_PRESET_NONE] = "无",
-			},
-			[ENeoL10NCode.ZH_Hant] = {
-				Title = "帧率上限",
-				[FPS_PRESET_30] = "30",
-				[FPS_PRESET_60] = "60",
-				[FPS_PRESET_NONE] = "无",
-			},
+			[ENeoL10NCode.ZH_Hans] = ZH_FPS_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_FPS_LABELS,
 			[ENeoL10NCode.EN] = {
 				Title = "FPS Limit",
 				[FPS_PRESET_30] = "30",
@@ -389,6 +605,18 @@ local function syncRowItem(item, row)
 
 	if not ok then
 		log("Failed to sync " .. row.name .. " dropdown: " .. tostring(err))
+	end
+end
+
+local function syncParentRows(parentBox)
+	if not parentBox or not parentBox:IsValid() then
+		return
+	end
+	for _, row in ipairs(CUSTOM_ROWS) do
+		local item = findCustomItem(parentBox, row.lineId)
+		if item then
+			syncRowItem(item, row)
+		end
 	end
 end
 
@@ -554,7 +782,7 @@ local function ensureHooksRegistered()
 			return
 		end
 
-		syncRowItem(item, row)
+		syncParentRows(item:GetParent())
 	end)
 
 	hooksRegistered = true
