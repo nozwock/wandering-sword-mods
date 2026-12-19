@@ -89,7 +89,7 @@ local isSyncing = false
 
 ---@param message string
 local function log(message)
-	print("[GraphicsQuality] " .. tostring(message) .. "\n")
+	print("[GraphicsOptions] " .. tostring(message) .. "\n")
 end
 
 local function unwrapParam(param)
