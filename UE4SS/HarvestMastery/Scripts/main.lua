@@ -4,6 +4,7 @@ local Config = require("config")
 local Tables = {
 	Gathers = "/Game/JH/Tables/Gathers.Gathers",
 	Fishing = "/Game/JH/Tables/Fishing.Fishing",
+	Items = "/Game/JH/Tables/Items.Items",
 }
 
 ---@param message string
@@ -16,8 +17,18 @@ local function clampFactor(value)
 	return math.max(1.0, tonumber(value) or 1.0)
 end
 
-local GatherFactor = clampFactor(Config.GatherFactor)
-local FishingFactor = clampFactor(Config.FishingFactor)
+local function normalizeConfig()
+	Config.GatherFactor = clampFactor(Config.GatherFactor)
+	Config.FishingFactor = Config.FishingFactor or {}
+	Config.FishingFactor.Exp = clampFactor(Config.FishingFactor.Exp)
+	Config.FishingFactor.Yield = Config.FishingFactor.Yield or {}
+
+	for quality, factor in pairs(Config.FishingFactor.Yield) do
+		Config.FishingFactor.Yield[quality] = clampFactor(factor)
+	end
+end
+
+normalizeConfig()
 
 local function modifyGatherTable(dataTable)
 	if not dataTable:IsValid() then
@@ -34,7 +45,7 @@ local function modifyGatherTable(dataTable)
 		for i = 1, #row.Actions do
 			local action = row.Actions[i].Action
 			if action then
-				action.Num = action.Num * GatherFactor
+				action.Num = action.Num * Config.GatherFactor
 				modifiedCount = modifiedCount + 1
 			end
 		end
@@ -52,12 +63,54 @@ local function modifyFishingTable(dataTable)
 	local modifiedCount = 0
 
 	dataTable:ForEachRow(function(rowName, row)
-		row.Exp = row.Exp * FishingFactor
+		row.Exp = row.Exp * Config.FishingFactor.Exp
 		modifiedCount = modifiedCount + 1
 	end)
 
 	log("Fishing: modified " .. modifiedCount .. " rows.")
 	return true
+end
+
+local function registerFishingHooks(itemsTable)
+	local pendingFishYield = false
+
+	RegisterHook("/Script/JH.JHNeoUIOpenFishingAction:HandleUIConfirm", function(self, PoolId, AdditionalParam)
+		pendingFishYield = true
+	end)
+
+	RegisterHook("/Script/JH.JHNeoUIOpenFishingAction:HandleUIClose", function(self, PoolId, AdditionalParam)
+		pendingFishYield = false
+	end)
+
+	-- Fishing yield isn't in the Fishing DataTable; it's hardcoded (1.0 or 2.0) in the fishing spot Blueprints
+	-- (BP_InteractStaticMesh_DiaoYu, _CloseByQuest, _WithSecretItem):
+	--
+	-- /Script/JH.JHNeoUIOpenFishingAction:HandleUIConfirm
+	--   -> broadcasts OnFishingConfirm(ItemId)
+	--   -> BP_InteractStaticMesh_DiaoYu*:OnFishingConfirm_<GUID> -> Event_Play (Ubergraph)
+	--      -> 装备武器的钓鱼概率() -> float double-yield chance (omitted in _CloseByQuest)
+	--      -> /Script/JH.QuestFuncLib:ApplyAction({ Type = 1, Id = ItemId, Num = 1.0 | 2.0 }, ..., true)
+	--      -> /Script/JH.QuestFuncLib:ApplyAction({ Type = 4, Id = 62, Num = Exp }, ..., true)
+	--
+	-- (FActionSetting Setting, FActionStateSetting InStateObject, bool bShowMsg) -> bool
+	RegisterHook("/Script/JH.QuestFuncLib:ApplyAction", function(self, Setting, InStateObject, bShowMsg)
+		if not pendingFishYield then
+			return
+		end
+
+		local s = Setting:get()
+		if s.Type == 1 then
+			local oldNum = s.Num
+			local row = itemsTable:IsValid() and itemsTable:FindRow(tostring(s.Id)) or nil
+			local quality = row and tonumber(row.Quality) or nil
+			local factor = (quality and Config.FishingFactor.Yield[quality]) or 1.0
+			s.Num = oldNum * factor
+			-- log(string.format("Item %d (quality %s): %.0f -> %.0f", s.Id, tostring(quality), oldNum, s.Num))
+			pendingFishYield = false
+		end
+	end)
+
+	log("Registered fish yield multiplier hooks.")
 end
 
 local function getDataTable(path)
@@ -75,8 +128,9 @@ end
 local function applyChanges()
 	local gathers = getDataTable(Tables.Gathers)
 	local fishing = getDataTable(Tables.Fishing)
+	local items = getDataTable(Tables.Items)
 
-	if not gathers or not fishing then
+	if not gathers or not fishing or not items then
 		log("DataTables not available yet.")
 		return false
 	end
@@ -88,6 +142,7 @@ local function applyChanges()
 	local ok, err = pcall(function()
 		modifyGatherTable(gathers)
 		modifyFishingTable(fishing)
+		registerFishingHooks(items)
 	end)
 
 	if not ok then
@@ -101,8 +156,6 @@ end
 
 local function start()
 	log("Initializing...")
-	log("Gather factor: " .. GatherFactor)
-	log("Fishing factor: " .. FishingFactor)
 
 	-- NOTE: LoadAsset must execute on the game thread.
 	ExecuteInGameThread(function()
