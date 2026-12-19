@@ -4,11 +4,14 @@ local VIDEO_VIEW_CONSTRUCT_FN = VIDEO_VIEW_CLASS_PATH .. ":Construct"
 local VIDEO_ITEM_SELECTION_FN = VIDEO_ITEM_CLASS_PATH
 	.. ":BndEvt__BPVE_JHConfigVideoItem2_CB_Main_K2Node_ComponentBoundEvent_0_OnSelectionChangedEvent__DelegateSignature"
 
-local PRESET_HIGH = "High"
-local PRESET_LOW = "Low"
-
 local CUSTOM_CATEGORY_ID = 99
-local CUSTOM_LINE_ID = 99
+
+local QUALITY_PRESET_HIGH = "High"
+local QUALITY_PRESET_LOW = "Low"
+
+local FPS_PRESET_30 = "30"
+local FPS_PRESET_60 = "60"
+local FPS_PRESET_NONE = "None"
 
 local ENeoL10NCode = {
 	ZH_Hans = 0,
@@ -48,32 +51,8 @@ local ESelectInfo = {
 	ESelectInfo_MAX = 4,
 }
 
-local ZH_LABELS = {
-	Title = "画质",
-	[PRESET_HIGH] = "高",
-	[PRESET_LOW] = "低",
-}
-
-local EN_LABELS = {
-	Title = "Quality",
-	[PRESET_HIGH] = "High",
-	[PRESET_LOW] = "Low",
-}
-
-local LABELS_BY_LANG = {
-	[ENeoL10NCode.ZH_Hans] = ZH_LABELS,
-	[ENeoL10NCode.ZH_Hant] = ZH_LABELS,
-	[ENeoL10NCode.EN] = EN_LABELS,
-}
-
-local LABEL_TO_PRESET = {}
-for _, labels in pairs(LABELS_BY_LANG) do
-	LABEL_TO_PRESET[labels[PRESET_HIGH]] = PRESET_HIGH
-	LABEL_TO_PRESET[labels[PRESET_LOW]] = PRESET_LOW
-end
-
-local PRESETS = {
-	[PRESET_HIGH] = {
+local QUALITY_PRESETS = {
+	[QUALITY_PRESET_HIGH] = {
 		ResolutionQuality = 100.0,
 		ViewDistanceQuality = 3,
 		AntiAliasingQuality = 3,
@@ -84,7 +63,7 @@ local PRESETS = {
 		FoliageQuality = 3,
 		ShadingQuality = 3,
 	},
-	[PRESET_LOW] = {
+	[QUALITY_PRESET_LOW] = {
 		ResolutionQuality = 50.0,
 		ViewDistanceQuality = 2,
 		AntiAliasingQuality = 0,
@@ -95,6 +74,12 @@ local PRESETS = {
 		FoliageQuality = 1,
 		ShadingQuality = 1,
 	},
+}
+
+local FPS_PRESETS = {
+	[FPS_PRESET_30] = 30.0,
+	[FPS_PRESET_60] = 60.0,
+	[FPS_PRESET_NONE] = 0.0,
 }
 
 local hooksRegistered = false
@@ -145,25 +130,25 @@ local function getGameUserSettings()
 	return gus
 end
 
-local function getLocalizedLabels()
+local function getCurrentLangCode()
 	local l10n = StaticFindObject("/Script/NeoUI.Default__NeoUIL10NCenter")
 	if l10n and l10n:IsValid() then
 		local ok, code = pcall(function()
 			return l10n:L10N_CurLanCode()
 		end)
-		if ok and LABELS_BY_LANG[code] then
-			return LABELS_BY_LANG[code]
+		if ok and code ~= nil then
+			return code
 		end
 	end
-	return EN_LABELS
+	return ENeoL10NCode.EN
 end
 
-local function detectCurrentPreset(gus)
+local function detectQualityPreset(gus)
 	if not gus then
-		return PRESET_HIGH
+		return QUALITY_PRESET_HIGH
 	end
 
-	local low = PRESETS[PRESET_LOW]
+	local low = QUALITY_PRESETS[QUALITY_PRESET_LOW]
 	local matchesLow = gus:GetViewDistanceQuality() == low.ViewDistanceQuality
 		and gus:GetAntiAliasingQuality() == low.AntiAliasingQuality
 		and gus:GetShadowQuality() == low.ShadowQuality
@@ -173,13 +158,13 @@ local function detectCurrentPreset(gus)
 		and gus:GetFoliageQuality() == low.FoliageQuality
 		and gus:GetShadingQuality() == low.ShadingQuality
 
-	return matchesLow and PRESET_LOW or PRESET_HIGH
+	return matchesLow and QUALITY_PRESET_LOW or QUALITY_PRESET_HIGH
 end
 
-local function applyPreset(presetKey)
-	local preset = PRESETS[presetKey]
+local function applyQualityPreset(presetKey)
+	local preset = QUALITY_PRESETS[presetKey]
 	if not preset then
-		log("Unknown preset: " .. tostring(presetKey))
+		log("Unknown quality preset: " .. tostring(presetKey))
 		return
 	end
 
@@ -202,18 +187,123 @@ local function applyPreset(presetKey)
 	gus:ApplyNonResolutionSettings()
 	gus:SaveSettings()
 
-	log("Applied preset: " .. presetKey)
+	log("Applied quality preset: " .. presetKey)
 end
 
-local function findQualityItem(verticalBox)
+local function detectFpsPreset(gus)
+	if not gus then
+		return FPS_PRESET_NONE
+	end
+
+	local limit = gus:GetFrameRateLimit()
+	if limit > 0 and math.abs(limit - 30.0) < 0.5 then
+		return FPS_PRESET_30
+	elseif limit > 0 and math.abs(limit - 60.0) < 0.5 then
+		return FPS_PRESET_60
+	end
+
+	return FPS_PRESET_NONE
+end
+
+local function applyFpsPreset(presetKey)
+	local limit = FPS_PRESETS[presetKey]
+	if limit == nil then
+		log("Unknown FPS preset: " .. tostring(presetKey))
+		return
+	end
+
+	local gus = getGameUserSettings()
+	if not gus then
+		log("UGameUserSettings is not available.")
+		return
+	end
+
+	gus:SetFrameRateLimit(limit)
+	gus:ApplyNonResolutionSettings()
+	gus:SaveSettings()
+
+	log("Applied FPS limit: " .. presetKey .. " (" .. tostring(limit) .. ")")
+end
+
+local CUSTOM_ROWS = {
+	{
+		name = "Quality",
+		lineId = 99,
+		order = { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = {
+				Title = "画质",
+				[QUALITY_PRESET_HIGH] = "高",
+				[QUALITY_PRESET_LOW] = "低",
+			},
+			[ENeoL10NCode.ZH_Hant] = {
+				Title = "画质",
+				[QUALITY_PRESET_HIGH] = "高",
+				[QUALITY_PRESET_LOW] = "低",
+			},
+			[ENeoL10NCode.EN] = {
+				Title = "Quality",
+				[QUALITY_PRESET_HIGH] = "High",
+				[QUALITY_PRESET_LOW] = "Low",
+			},
+		},
+		detect = detectQualityPreset,
+		apply = applyQualityPreset,
+	},
+	{
+		name = "FPSLimit",
+		lineId = 100,
+		order = { FPS_PRESET_30, FPS_PRESET_60, FPS_PRESET_NONE },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = {
+				Title = "帧率上限",
+				[FPS_PRESET_30] = "30",
+				[FPS_PRESET_60] = "60",
+				[FPS_PRESET_NONE] = "无",
+			},
+			[ENeoL10NCode.ZH_Hant] = {
+				Title = "帧率上限",
+				[FPS_PRESET_30] = "30",
+				[FPS_PRESET_60] = "60",
+				[FPS_PRESET_NONE] = "无",
+			},
+			[ENeoL10NCode.EN] = {
+				Title = "FPS Limit",
+				[FPS_PRESET_30] = "30",
+				[FPS_PRESET_60] = "60",
+				[FPS_PRESET_NONE] = "None",
+			},
+		},
+		detect = detectFpsPreset,
+		apply = applyFpsPreset,
+	},
+}
+
+local ROWS_BY_LINE_ID = {}
+for _, row in ipairs(CUSTOM_ROWS) do
+	ROWS_BY_LINE_ID[row.lineId] = row
+	row.labelToKey = {}
+	for _, labels in pairs(row.labelsByLang) do
+		for _, key in ipairs(row.order) do
+			row.labelToKey[labels[key]] = key
+		end
+	end
+end
+
+local function getRowLabels(row)
+	local langCode = getCurrentLangCode()
+	return row.labelsByLang[langCode] or row.labelsByLang[ENeoL10NCode.EN]
+end
+
+local function findCustomItem(verticalBox, lineId)
 	local count = verticalBox:GetChildrenCount()
 	for i = 0, count - 1 do
 		local child = verticalBox:GetChildAt(i)
 		if child and child:IsValid() then
-			local ok, isOurs = pcall(function()
-				return child.CategoryId == CUSTOM_CATEGORY_ID and child.LineId == CUSTOM_LINE_ID
+			local ok, matches = pcall(function()
+				return child.CategoryId == CUSTOM_CATEGORY_ID and child.LineId == lineId
 			end)
-			if ok and isOurs then
+			if ok and matches then
 				return child
 			end
 		end
@@ -221,26 +311,30 @@ local function findQualityItem(verticalBox)
 	return nil
 end
 
-local function isOurQualityItem(item)
+local function findRowDefForItem(item)
 	if not item or not item:IsValid() then
-		return false
+		return nil
 	end
-	local ok, matches = pcall(function()
-		return item.CategoryId == CUSTOM_CATEGORY_ID and item.LineId == CUSTOM_LINE_ID
+	local ok, lineId = pcall(function()
+		if item.CategoryId == CUSTOM_CATEGORY_ID then
+			return item.LineId
+		end
+		return nil
 	end)
-	return ok and matches
+	if ok and lineId ~= nil then
+		return ROWS_BY_LINE_ID[lineId]
+	end
+	return nil
 end
 
-local function syncQualityItem(item)
+local function syncRowItem(item, row)
 	local cb = item.CB_Main
 	if not cb or not cb:IsValid() then
 		return
 	end
 
-	local labels = getLocalizedLabels()
-	local highLabel = labels[PRESET_HIGH]
-	local lowLabel = labels[PRESET_LOW]
-	local currentPreset = detectCurrentPreset(getGameUserSettings())
+	local labels = getRowLabels(row)
+	local currentKey = row.detect(getGameUserSettings())
 
 	local textLib = StaticFindObject("/Script/Engine.Default__KismetTextLibrary")
 	if textLib and textLib:IsValid() and item.TXT_Title and item.TXT_Title:IsValid() then
@@ -249,22 +343,29 @@ local function syncQualityItem(item)
 
 	isSyncing = true
 	local ok, err = pcall(function()
-		local needsRebuild = cb:GetOptionCount() ~= 2
-			or toLuaString(cb:GetOptionAtIndex(0)) ~= highLabel
-			or toLuaString(cb:GetOptionAtIndex(1)) ~= lowLabel
+		local needsRebuild = cb:GetOptionCount() ~= #row.order
+		if not needsRebuild then
+			for i, key in ipairs(row.order) do
+				if toLuaString(cb:GetOptionAtIndex(i - 1)) ~= labels[key] then
+					needsRebuild = true
+					break
+				end
+			end
+		end
 
 		if needsRebuild then
 			cb:ClearOptions()
-			cb:AddOption(highLabel)
-			cb:AddOption(lowLabel)
+			for _, key in ipairs(row.order) do
+				cb:AddOption(labels[key])
+			end
 		end
 
-		cb:SetSelectedOption(labels[currentPreset])
+		cb:SetSelectedOption(labels[currentKey])
 	end)
 	isSyncing = false
 
 	if not ok then
-		log("Failed to sync Quality dropdown: " .. tostring(err))
+		log("Failed to sync " .. row.name .. " dropdown: " .. tostring(err))
 	end
 end
 
@@ -289,49 +390,64 @@ local function injectOrSync(videoView)
 		return
 	end
 
-	local existing = findQualityItem(parentBox)
-	if existing then
-		syncQualityItem(existing)
-		return
-	end
-
 	local itemClass = StaticFindObject(VIDEO_ITEM_CLASS_PATH)
 	local widgetLib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
-	if not itemClass or not itemClass:IsValid() then
-		log("BPVE_JHConfigVideoItem2_C class not loaded.")
-		return
-	end
-	if not widgetLib or not widgetLib:IsValid() then
-		log("WidgetBlueprintLibrary not available.")
-		return
-	end
-
 	local owningPlayer = videoView:GetOwningPlayer()
-	local item = widgetLib:Create(videoView, itemClass, owningPlayer)
-	if not item or not item:IsValid() then
-		log("Failed to create Quality item widget.")
-		return
+
+	local prevWidget = lastLine
+	local addedAny = false
+
+	for _, row in ipairs(CUSTOM_ROWS) do
+		local item = findCustomItem(parentBox, row.lineId)
+		if not item then
+			if not itemClass or not itemClass:IsValid() then
+				log("BPVE_JHConfigVideoItem2_C class not loaded.")
+				return
+			end
+			if not widgetLib or not widgetLib:IsValid() then
+				log("WidgetBlueprintLibrary not available.")
+				return
+			end
+
+			item = widgetLib:Create(videoView, itemClass, owningPlayer)
+			if not item or not item:IsValid() then
+				log("Failed to create " .. row.name .. " item widget.")
+				return
+			end
+
+			item.CategoryId = CUSTOM_CATEGORY_ID
+			item.LineId = row.lineId
+
+			local slot = parentBox:AddChildToVerticalBox(item)
+			if slot and slot:IsValid() then
+				slot:SetPadding({ Left = 0.0, Top = 0.0, Right = 0.0, Bottom = 5.0 })
+			end
+
+			addedAny = true
+			log("Added " .. row.name .. " dropdown to Graphics settings tab.")
+		end
+
+		syncRowItem(item, row)
+
+		pcall(function()
+			prevWidget:SetNavigationRuleExplicit(EUINavigation.Down, item)
+			item:SetNavigationRuleExplicit(EUINavigation.Up, prevWidget)
+			item:SetNavigationRuleBase(EUINavigation.Left, EUINavigationRule.Stop)
+			item:SetNavigationRuleBase(EUINavigation.Right, EUINavigationRule.Stop)
+		end)
+
+		prevWidget = item
 	end
 
-	item.CategoryId = CUSTOM_CATEGORY_ID
-	item.LineId = CUSTOM_LINE_ID
-
-	local slot = parentBox:AddChildToVerticalBox(item)
-	if slot and slot:IsValid() then
-		slot:SetPadding({ Left = 0.0, Top = 0.0, Right = 0.0, Bottom = 5.0 })
+	if prevWidget ~= lastLine then
+		pcall(function()
+			prevWidget:SetNavigationRuleBase(EUINavigation.Down, EUINavigationRule.Stop)
+		end)
 	end
 
-	syncQualityItem(item)
-
-	pcall(function()
-		lastLine:SetNavigationRuleExplicit(EUINavigation.Down, item)
-		item:SetNavigationRuleExplicit(EUINavigation.Up, lastLine)
-		item:SetNavigationRuleBase(EUINavigation.Down, EUINavigationRule.Stop)
-		item:SetNavigationRuleBase(EUINavigation.Left, EUINavigationRule.Stop)
-		item:SetNavigationRuleBase(EUINavigation.Right, EUINavigationRule.Stop)
-	end)
-
-	log("Added Quality dropdown to Graphics settings tab.")
+	if addedAny then
+		log("Finished setting up Graphics settings entries.")
+	end
 end
 
 local function injectExistingViews()
@@ -393,7 +509,8 @@ local function ensureHooksRegistered()
 		end
 
 		local item = unwrapParam(Context)
-		if not isOurQualityItem(item) then
+		local row = findRowDefForItem(item)
+		if not row then
 			return
 		end
 
@@ -403,14 +520,14 @@ local function ensureHooksRegistered()
 		end
 
 		local selectedLabel = toLuaString(unwrapParam(SelectedItem))
-		local presetKey = LABEL_TO_PRESET[selectedLabel]
+		local presetKey = row.labelToKey[selectedLabel]
 		if not presetKey then
 			return
 		end
 
-		local ok, err = pcall(applyPreset, presetKey)
+		local ok, err = pcall(row.apply, presetKey)
 		if not ok then
-			log("Selection hook error: " .. tostring(err))
+			log("Selection hook error (" .. row.name .. "): " .. tostring(err))
 		end
 	end)
 
