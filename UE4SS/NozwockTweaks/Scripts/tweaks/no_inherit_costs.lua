@@ -1,0 +1,422 @@
+local M = {}
+
+-- Temporary remaining-points floor used only during HandleSkinItemClick so any
+-- cached Skin/Cloth cost passes the native check without integer overflow.
+local TEMP_SKIN_POINTS = 10000000
+
+local function getRowKey(rowName)
+	if type(rowName) == "string" then
+		return rowName
+	end
+	return rowName:ToString()
+end
+
+local function zeroItemMap(mapObj, savedMap, log)
+	if not mapObj then
+		return 0
+	end
+	local count = 0
+	local ok, err = pcall(function()
+		mapObj:ForEach(function(keyParam, valParam)
+			local key = keyParam:get():ToString()
+			local item = valParam:get()
+			if not savedMap[key] then
+				savedMap[key] = {}
+			end
+			local costArr = item.CostArray
+			if costArr then
+				costArr:ForEach(function(idx, costParam)
+					local costStruct = costParam:get()
+					if savedMap[key][idx] == nil then
+						savedMap[key][idx] = costStruct.Cost
+					end
+					costStruct.Cost = 0
+				end)
+			end
+			count = count + 1
+		end)
+	end)
+	if not ok then
+		log("Warning: failed to zero item map:", err)
+	end
+	return count
+end
+
+local function zeroIntArray(arrObj, savedArr, log)
+	if not arrObj then
+		return 0
+	end
+	local count = 0
+	local ok, err = pcall(function()
+		arrObj:ForEach(function(idx, elemParam)
+			if savedArr[idx] == nil then
+				savedArr[idx] = elemParam:get()
+			end
+			elemParam:set(0)
+			count = count + 1
+		end)
+	end)
+	if not ok then
+		log("Warning: failed to zero int array:", err)
+	end
+	return count
+end
+
+local function zeroTextBlock(tb)
+	if tb and tb:IsValid() then
+		pcall(function()
+			tb:SetText(FText("0"))
+		end)
+	end
+end
+
+local function zeroSkinItemCostTexts()
+	local items = FindAllOf("JHNeoUINGP_SkinItem")
+	if not items then
+		return
+	end
+	for _, item in ipairs(items) do
+		if item and item:IsValid() then
+			zeroTextBlock(item.TXT_Cost)
+		end
+	end
+end
+
+local function zeroDepartureItemCostTexts()
+	local items = FindAllOf("JHNeoUINGP_DepartureItem")
+	if not items then
+		return
+	end
+	for _, item in ipairs(items) do
+		if item and item:IsValid() then
+			local veCost = item.VE_Cost
+			if veCost and veCost:IsValid() then
+				zeroTextBlock(veCost.TXT_Cost)
+				zeroTextBlock(veCost.TXT_Cost_Minus)
+			end
+		end
+	end
+end
+
+local function zeroDisplayedCostTexts()
+	zeroSkinItemCostTexts()
+	zeroDepartureItemCostTexts()
+end
+
+local function scheduleZeroDisplayedCosts(delayMs)
+	if delayMs and delayMs > 0 then
+		ExecuteWithDelay(delayMs, function()
+			ExecuteInGameThread(function()
+				zeroDisplayedCostTexts()
+			end)
+		end)
+	else
+		ExecuteInGameThread(function()
+			zeroDisplayedCostTexts()
+		end)
+	end
+end
+
+local function safeRegisterHook(funcPath, preFn, postFn, log)
+	local ok, err = pcall(function()
+		if postFn then
+			RegisterHook(funcPath, preFn, postFn)
+		else
+			RegisterHook(funcPath, preFn)
+		end
+	end)
+	if not ok then
+		log("Warning: failed to register hook for", funcPath, "-", err)
+	end
+	return ok
+end
+
+function M.enable(log)
+	-- Expose UDomainUtil_NGP's unreflected field IData.RemainingPoints (0x68 + 0x20 = 0x88)
+	-- as a custom property so Lua can read/write it during HandleSkinItemClick (Skins/Cloths
+	-- cache their costs into Skin_All before NotifyOnNewObject runs).
+	local hasRemainingPointsProp = false
+	do
+		local ok, err = pcall(function()
+			RegisterCustomProperty({
+				["Name"] = "NozwockTweaks_RemainingPoints",
+				["Type"] = PropertyTypes.IntProperty,
+				["BelongsToClass"] = "/Script/JH.DomainUtil_NGP",
+				["OffsetInternal"] = 0x88,
+			})
+		end)
+		if ok then
+			hasRemainingPointsProp = true
+		else
+			log("Warning: failed to register NozwockTweaks_RemainingPoints property:", err)
+		end
+	end
+
+	-- Snapshots keyed by stable object full name / item key / index / row name
+	-- so we never retain RemoteUnrealParam userdata across calls.
+	local savedMetadataCosts = {}
+	local savedInheritPoints = {}
+	local savedSkinPoints = {}
+	local skinClickState = nil
+	local visualShowHooked = false
+
+	local function applySkinTableCosts()
+		local skinMgr = FindFirstOf("SkinResManager")
+		if not skinMgr or not skinMgr:IsValid() then
+			return 0
+		end
+
+		local dt = skinMgr.SkinSettingTable
+		if not dt or not dt:IsValid() then
+			return 0
+		end
+
+		local count = 0
+		local ok, err = pcall(function()
+			dt:ForEachRow(function(rowName, rowData)
+				local key = getRowKey(rowName)
+				if savedSkinPoints[key] == nil then
+					savedSkinPoints[key] = rowData.Point
+				end
+				rowData.Point = 0.0
+				count = count + 1
+			end)
+		end)
+		if not ok then
+			log("Warning: failed to zero SkinSettingTable:", err)
+			return 0
+		end
+		return count
+	end
+
+	local function applyZeroCosts(logSummary)
+		local metaCount = 0
+		local itemsCount = 0
+		local intermediateCount = 0
+		local skillCount = 0
+		local skillBookCount = 0
+		local inheritCount = 0
+		local skinCount = applySkinTableCosts()
+
+		local metas = FindAllOf("JHNeoUIMetadataConfig")
+		if metas then
+			for _, meta in ipairs(metas) do
+				if meta and meta:IsValid() then
+					metaCount = metaCount + 1
+					local id = meta:GetFullName()
+					local saved = savedMetadataCosts[id]
+					if not saved then
+						saved = {
+							items = {},
+							intermediateItems = {},
+							skillCost = {},
+							skillBookCost = {},
+						}
+						savedMetadataCosts[id] = saved
+					end
+
+					local cfg = meta.NGPInheritanceConfig
+					if cfg then
+						itemsCount = itemsCount + zeroItemMap(cfg.Items, saved.items, log)
+						intermediateCount = intermediateCount
+							+ zeroItemMap(cfg.IntermediateItems, saved.intermediateItems, log)
+						skillCount = skillCount + zeroIntArray(cfg.SkillCost, saved.skillCost, log)
+						skillBookCount = skillBookCount + zeroIntArray(cfg.SkillBookCost, saved.skillBookCost, log)
+					end
+				end
+			end
+		end
+
+		local inheritMgr = FindFirstOf("InheritResManager")
+		if inheritMgr and inheritMgr:IsValid() then
+			local dt = inheritMgr.InheritResourceTable
+			if dt and dt:IsValid() then
+				local ok, err = pcall(function()
+					dt:ForEachRow(function(rowName, rowData)
+						local key = getRowKey(rowName)
+						if savedInheritPoints[key] == nil then
+							savedInheritPoints[key] = rowData.NeedPoint
+						end
+						rowData.NeedPoint = 0
+						inheritCount = inheritCount + 1
+					end)
+				end)
+				if not ok then
+					log("Warning: failed to zero InheritResourceTable:", err)
+				end
+			end
+		end
+
+		if logSummary then
+			log(
+				string.format(
+					"Applied zero inheritance costs (metas=%d, items=%d, intermediate=%d, skills=%d, skillBooks=%d, inherits=%d, skins=%d).",
+					metaCount,
+					itemsCount,
+					intermediateCount,
+					skillCount,
+					skillBookCount,
+					inheritCount,
+					skinCount
+				)
+			)
+		end
+	end
+
+	local function tryHookDepartureView()
+		if visualShowHooked then
+			return
+		end
+		local path = "/Game/JH/JHNeoUI/Modules/NGP_Departure/BPMV_NGP_Departure.BPMV_NGP_Departure_C:EVT_VisualShow"
+		if
+			safeRegisterHook(path, function()
+				applyZeroCosts(false)
+			end, function()
+				zeroDisplayedCostTexts()
+				scheduleZeroDisplayedCosts(50)
+			end, log)
+		then
+			visualShowHooked = true
+		end
+	end
+
+	-- Apply as early as possible so even pre-built UI data sees 0 costs.
+	applyZeroCosts(false)
+
+	NotifyOnNewObject("/Script/JH.SkinResManager", function()
+		applyZeroCosts(false)
+	end)
+
+	NotifyOnNewObject("/Script/JH.DomainUtil_NGP", function()
+		applyZeroCosts(false)
+	end)
+
+	NotifyOnNewObject("/Script/JH.JHNeoUIMetadataConfig", function()
+		applyZeroCosts(false)
+	end)
+
+	NotifyOnNewObject("/Script/JH.JHNeoUINGP_DepartureView", function()
+		tryHookDepartureView()
+		scheduleZeroDisplayedCosts(50)
+	end)
+
+	NotifyOnNewObject("/Script/JH.JHNeoUINGP_SkinItem", function()
+		scheduleZeroDisplayedCosts(20)
+	end)
+
+	NotifyOnNewObject("/Script/JH.JHNeoUINGP_DepartureItem", function()
+		scheduleZeroDisplayedCosts(20)
+	end)
+
+	-- Zero costs and update displayed labels when the NGP Departure UI opens.
+	safeRegisterHook("/Script/JH.DomainUtil_NGP:OpenNGPModule", function()
+		applyZeroCosts(true)
+	end, function()
+		zeroDisplayedCostTexts()
+		scheduleZeroDisplayedCosts(50)
+		scheduleZeroDisplayedCosts(200)
+	end, log)
+
+	-- Keep cost labels displayed as 0 when switching tabs or focusing items.
+	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureView:HandleNaviBtnClick", function() end, function()
+		zeroDisplayedCostTexts()
+		scheduleZeroDisplayedCosts(50)
+	end, log)
+
+	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureVM:HandleItemReceiveFocus", function() end, function()
+		zeroDisplayedCostTexts()
+	end, log)
+
+	-- Handle Cloth/Skin selection even when Skin_All cached non-zero Point values
+	-- before Lua callbacks ran.
+	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureVM:HandleSkinItemClick", function()
+		applyZeroCosts(false)
+		if not hasRemainingPointsProp then
+			return
+		end
+
+		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		if not ngpUtil or not ngpUtil:IsValid() then
+			return
+		end
+
+		local ok, curPoints = pcall(function()
+			return ngpUtil.NozwockTweaks_RemainingPoints
+		end)
+		if not ok or type(curPoints) ~= "number" then
+			return
+		end
+
+		local totalText = nil
+		local view = FindFirstOf("JHNeoUINGP_DepartureView")
+		if view and view:IsValid() then
+			local txtTotal = view.TXT_TotalPoint
+			if txtTotal and txtTotal:IsValid() then
+				local okTxt, txt = pcall(function()
+					return txtTotal:GetText():ToString()
+				end)
+				if okTxt then
+					totalText = txt
+				end
+			end
+		end
+
+		skinClickState = {
+			points = curPoints,
+			totalText = totalText,
+		}
+
+		if curPoints < TEMP_SKIN_POINTS then
+			pcall(function()
+				ngpUtil.NozwockTweaks_RemainingPoints = TEMP_SKIN_POINTS
+			end)
+		end
+	end, function()
+		if skinClickState then
+			local saved = skinClickState
+			skinClickState = nil
+
+			local ngpUtil = FindFirstOf("DomainUtil_NGP")
+			if ngpUtil and ngpUtil:IsValid() then
+				pcall(function()
+					ngpUtil.NozwockTweaks_RemainingPoints = saved.points
+				end)
+			end
+
+			if saved.totalText ~= nil then
+				local view = FindFirstOf("JHNeoUINGP_DepartureView")
+				if view and view:IsValid() then
+					local txtTotal = view.TXT_TotalPoint
+					if txtTotal and txtTotal:IsValid() then
+						pcall(function()
+							txtTotal:SetText(FText(saved.totalText))
+						end)
+					end
+				end
+			end
+		end
+
+		zeroDisplayedCostTexts()
+	end, log)
+
+	-- Safety guards for all remaining NGP actions.
+	local actionHooks = {
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleItemPlus",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleItemMinus",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleSkillItemClick",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick",
+		"/Script/JH.JHNeoUINGP_DepartureVM:RevertCurrentGroup",
+	}
+
+	for _, funcPath in ipairs(actionHooks) do
+		safeRegisterHook(funcPath, function()
+			applyZeroCosts(false)
+		end, function()
+			zeroDisplayedCostTexts()
+		end, log)
+	end
+
+	log("Registered zero inheritance costs hooks.")
+end
+
+return M
