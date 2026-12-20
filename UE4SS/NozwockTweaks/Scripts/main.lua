@@ -14,3 +14,7 @@ log("Initializing...")
 if Config.zeroInheritanceCosts then
 	require("tweaks.no_inherit_costs").enable(log)
 end
+
+if Config.multiLegacy then
+	require("tweaks.multi_legacy").enable(log)
+end
