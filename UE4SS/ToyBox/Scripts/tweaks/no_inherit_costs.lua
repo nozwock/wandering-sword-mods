@@ -318,6 +318,12 @@ function M.enable(log)
 	end, log)
 
 	-- Keep cost labels displayed as 0 when switching tabs or focusing items.
+	-- Left-column tab buttons call HandleMainBtn rather than HandleNaviBtnClick.
+	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureBtn:HandleMainBtn", function() end, function()
+		zeroDisplayedCostTexts()
+		scheduleZeroDisplayedCosts(50)
+	end, log)
+
 	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureView:HandleNaviBtnClick", function() end, function()
 		zeroDisplayedCostTexts()
 		scheduleZeroDisplayedCosts(50)
@@ -399,21 +405,33 @@ function M.enable(log)
 		zeroDisplayedCostTexts()
 	end, log)
 
-	-- Safety guards for all remaining NGP actions.
-	local actionHooks = {
+	-- Safety guards for remaining NGP actions.
+	-- Only item +/- actions refresh DepartureItem/SkinItem cost text labels;
+	-- skipping zeroDisplayedCostTexts on skill/inheritance clicks avoids redundant
+	-- FindAllOf scans during bulk Select All.
+	local itemActionHooks = {
 		"/Script/JH.JHNeoUINGP_DepartureVM:HandleItemPlus",
 		"/Script/JH.JHNeoUINGP_DepartureVM:HandleItemMinus",
-		"/Script/JH.JHNeoUINGP_DepartureVM:HandleSkillItemClick",
-		"/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick",
-		"/Script/JH.JHNeoUINGP_DepartureVM:RevertCurrentGroup",
 	}
 
-	for _, funcPath in ipairs(actionHooks) do
+	for _, funcPath in ipairs(itemActionHooks) do
 		safeRegisterHook(funcPath, function()
 			applyZeroCosts(false)
 		end, function()
 			zeroDisplayedCostTexts()
 		end, log)
+	end
+
+	local otherActionHooks = {
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleSkillItemClick",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick",
+		"/Script/JH.JHNeoUINGP_DepartureVM:RevertCurrentGroup",
+	}
+
+	for _, funcPath in ipairs(otherActionHooks) do
+		safeRegisterHook(funcPath, function()
+			applyZeroCosts(false)
+		end, nil, log)
 	end
 
 	log("Registered zero inheritance costs hooks.")

@@ -18,3 +18,7 @@ end
 if Config.multiLegacy then
 	require("tweaks.multi_legacy").enable(log)
 end
+
+if Config.selectAllInherit then
+	require("tweaks.select_all_inherit").enable(log, Config)
+end
