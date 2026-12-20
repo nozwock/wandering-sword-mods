@@ -276,15 +276,38 @@ function M.enable(log)
 			end)
 		end
 	end, function(context)
-		if not revertLegacy then
+		local vm = context and context:get()
+		if revertLegacy then
+			revertLegacy = false
+			selectedLegacyIds = {}
+			syncInheritanceCells(vm, selectedLegacyIds, log)
+		elseif next(selectedLegacyIds) ~= nil then
+			-- Reverting another tab calls Refresh(), rebuilding iht0..iht7 from the single
+			-- native SelectedInheritId; re-apply our multi-legacy visual state.
+			syncInheritanceCells(vm, selectedLegacyIds, log)
+		end
+	end, log)
+
+	-- These filter actions also call Refresh(), rebuilding iht0..iht7 from SelectedInheritId.
+	local filterRefreshHooks = {
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnClick",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnPlus_Skill",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnMinus_Skill",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnPlus_SkillBook",
+		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnMinus_SkillBook",
+	}
+
+	local function resyncIfSelected(context)
+		if next(selectedLegacyIds) == nil then
 			return
 		end
-		revertLegacy = false
-		selectedLegacyIds = {}
-
 		local vm = context and context:get()
 		syncInheritanceCells(vm, selectedLegacyIds, log)
-	end, log)
+	end
+
+	for _, funcPath in ipairs(filterRefreshHooks) do
+		safeRegisterHook(funcPath, function() end, resyncIfSelected, log)
+	end
 
 	-- Native ApplyDepartureResult only grants the single legacy in Result.SelectedInheritId;
 	-- grant items & skills from all remaining selected legacies right after it runs.
