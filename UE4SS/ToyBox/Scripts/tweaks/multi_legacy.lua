@@ -139,18 +139,18 @@ function M.enable(log)
 	-- - UDomainUtil_NGP::IData.RemainingPoints (0x88, shared with no_inherit_costs)
 	-- - UJHNeoUINGP_DepartureView active group index (0x3b0)
 	local hasSelectedProp, errSelected =
-		registerCustomIntProp("/Script/JH.DomainUtil_NGP", "NozwockTweaks_SelectedInheritId", 0x68)
+		registerCustomIntProp("/Script/JH.DomainUtil_NGP", "ToyBox_SelectedInheritId", 0x68)
 	if not hasSelectedProp then
-		log("Warning: failed to register NozwockTweaks_SelectedInheritId property:", errSelected)
+		log("Warning: failed to register ToyBox_SelectedInheritId property:", errSelected)
 		return
 	end
 
-	registerCustomIntProp("/Script/JH.DomainUtil_NGP", "NozwockTweaks_RemainingPoints", 0x88)
+	registerCustomIntProp("/Script/JH.DomainUtil_NGP", "ToyBox_RemainingPoints", 0x88)
 
 	local hasGroupProp, errGroup =
-		registerCustomIntProp("/Script/JH.JHNeoUINGP_DepartureView", "NozwockTweaks_CurrentGroup", 0x3b0)
+		registerCustomIntProp("/Script/JH.JHNeoUINGP_DepartureView", "ToyBox_CurrentGroup", 0x3b0)
 	if not hasGroupProp then
-		log("Warning: failed to register NozwockTweaks_CurrentGroup property:", errGroup)
+		log("Warning: failed to register ToyBox_CurrentGroup property:", errGroup)
 	end
 
 	local selectedLegacyIds = {}
@@ -182,7 +182,7 @@ function M.enable(log)
 		end
 
 		local wasSelected = selectedLegacyIds[itemId] == true
-		local prevNativeId = ngpUtil.NozwockTweaks_SelectedInheritId
+		local prevNativeId = ngpUtil.ToyBox_SelectedInheritId
 
 		clickState = {
 			itemId = itemId,
@@ -194,11 +194,11 @@ function M.enable(log)
 			if wasSelected then
 				-- Force native unselect branch for this exact legacy so its cost refunds cleanly.
 				cellData:SetValueSafe_Bool("is_selected", true)
-				ngpUtil.NozwockTweaks_SelectedInheritId = itemId
+				ngpUtil.ToyBox_SelectedInheritId = itemId
 			else
 				-- Force native select branch with no previous legacy so it doesn't refund others.
 				cellData:SetValueSafe_Bool("is_selected", false)
-				ngpUtil.NozwockTweaks_SelectedInheritId = -1
+				ngpUtil.ToyBox_SelectedInheritId = -1
 			end
 		end)
 	end, function(context)
@@ -210,7 +210,7 @@ function M.enable(log)
 
 		local ngpUtil = FindFirstOf("DomainUtil_NGP")
 		if ngpUtil and ngpUtil:IsValid() then
-			local afterNativeId = ngpUtil.NozwockTweaks_SelectedInheritId
+			local afterNativeId = ngpUtil.ToyBox_SelectedInheritId
 
 			if state.wasSelected then
 				if afterNativeId == -1 then
@@ -224,11 +224,11 @@ function M.enable(log)
 			end
 
 			if selectedLegacyIds[state.itemId] then
-				ngpUtil.NozwockTweaks_SelectedInheritId = state.itemId
+				ngpUtil.ToyBox_SelectedInheritId = state.itemId
 			elseif state.prevNativeId > 0 and selectedLegacyIds[state.prevNativeId] then
-				ngpUtil.NozwockTweaks_SelectedInheritId = state.prevNativeId
+				ngpUtil.ToyBox_SelectedInheritId = state.prevNativeId
 			else
-				ngpUtil.NozwockTweaks_SelectedInheritId = getFirstSelectedId(selectedLegacyIds)
+				ngpUtil.ToyBox_SelectedInheritId = getFirstSelectedId(selectedLegacyIds)
 			end
 		end
 
@@ -248,7 +248,7 @@ function M.enable(log)
 			return
 		end
 		local ok, groupType = pcall(function()
-			return view.NozwockTweaks_CurrentGroup
+			return view.ToyBox_CurrentGroup
 		end)
 		if not ok or groupType ~= INHERITANCE_GROUP_TYPE then
 			return
@@ -260,7 +260,7 @@ function M.enable(log)
 			return
 		end
 
-		local nativeId = ngpUtil.NozwockTweaks_SelectedInheritId
+		local nativeId = ngpUtil.ToyBox_SelectedInheritId
 		local extraRefund = 0
 		for id, selected in pairs(selectedLegacyIds) do
 			if selected and id ~= nativeId then
@@ -272,7 +272,7 @@ function M.enable(log)
 		end
 		if extraRefund > 0 then
 			pcall(function()
-				ngpUtil.NozwockTweaks_RemainingPoints = ngpUtil.NozwockTweaks_RemainingPoints + extraRefund
+				ngpUtil.ToyBox_RemainingPoints = ngpUtil.ToyBox_RemainingPoints + extraRefund
 			end)
 		end
 	end, function(context)
@@ -290,7 +290,7 @@ function M.enable(log)
 	-- grant items & skills from all remaining selected legacies right after it runs.
 	safeRegisterHook("/Script/JH.SaveManager:OnNGPDeparture", function()
 		local ngpUtil = FindFirstOf("DomainUtil_NGP")
-		local appliedId = (ngpUtil and ngpUtil:IsValid()) and ngpUtil.NozwockTweaks_SelectedInheritId or -1
+		local appliedId = (ngpUtil and ngpUtil:IsValid()) and ngpUtil.ToyBox_SelectedInheritId or -1
 		local extras = getSelectedIdsList(selectedLegacyIds, appliedId)
 		if #extras > 0 then
 			pendingDepartureIds = extras

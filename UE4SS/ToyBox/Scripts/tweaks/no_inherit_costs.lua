@@ -139,7 +139,7 @@ function M.enable(log)
 	do
 		local ok, err = pcall(function()
 			RegisterCustomProperty({
-				["Name"] = "NozwockTweaks_RemainingPoints",
+				["Name"] = "ToyBox_RemainingPoints",
 				["Type"] = PropertyTypes.IntProperty,
 				["BelongsToClass"] = "/Script/JH.DomainUtil_NGP",
 				["OffsetInternal"] = 0x88,
@@ -148,7 +148,7 @@ function M.enable(log)
 		if ok then
 			hasRemainingPointsProp = true
 		else
-			log("Warning: failed to register NozwockTweaks_RemainingPoints property:", err)
+			log("Warning: failed to register ToyBox_RemainingPoints property:", err)
 		end
 	end
 
@@ -341,7 +341,7 @@ function M.enable(log)
 		end
 
 		local ok, curPoints = pcall(function()
-			return ngpUtil.NozwockTweaks_RemainingPoints
+			return ngpUtil.ToyBox_RemainingPoints
 		end)
 		if not ok or type(curPoints) ~= "number" then
 			return
@@ -368,7 +368,7 @@ function M.enable(log)
 
 		if curPoints < TEMP_SKIN_POINTS then
 			pcall(function()
-				ngpUtil.NozwockTweaks_RemainingPoints = TEMP_SKIN_POINTS
+				ngpUtil.ToyBox_RemainingPoints = TEMP_SKIN_POINTS
 			end)
 		end
 	end, function()
@@ -379,7 +379,7 @@ function M.enable(log)
 			local ngpUtil = FindFirstOf("DomainUtil_NGP")
 			if ngpUtil and ngpUtil:IsValid() then
 				pcall(function()
-					ngpUtil.NozwockTweaks_RemainingPoints = saved.points
+					ngpUtil.ToyBox_RemainingPoints = saved.points
 				end)
 			end
 

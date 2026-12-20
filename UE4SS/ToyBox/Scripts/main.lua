@@ -1,4 +1,4 @@
-local MOD_NAME = "NozwockTweaks"
+local MOD_NAME = "ToyBox"
 
 local function log(...)
 	local parts = table.pack(...)
