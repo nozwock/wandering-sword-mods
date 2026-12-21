@@ -28,6 +28,38 @@ local FPS_PRESET_30 = "30"
 local FPS_PRESET_60 = "60"
 local FPS_PRESET_NONE = "None"
 
+---@alias QualityPresetKey "High"|"Low"|"Custom"
+---@alias ResolutionScaleKey "50"|"75"|"100"
+---@alias ShadowQualityKey "Low"|"Medium"|"High"|"Epic"
+---@alias AntiAliasingKey "Off"|"Low"|"Medium"|"High"
+---@alias FpsLimitKey "30"|"60"|"None"
+
+---@class QualityPreset
+---@field ResolutionQuality number
+---@field ViewDistanceQuality integer
+---@field AntiAliasingQuality integer
+---@field ShadowQuality integer
+---@field PostProcessQuality integer
+---@field TextureQuality integer
+---@field EffectsQuality integer
+---@field FoliageQuality integer
+---@field ShadingQuality integer
+
+---@class RowLabels
+---@field Title string
+---@field [string] string
+
+---@class CustomRowDef
+---@field name string
+---@field lineId integer
+---@field order string[]
+---@field getOptions? fun(currentKey: string): string[]
+---@field labelsByLang table<ENeoL10NCode, RowLabels>
+---@field labelToKey? table<string, string>
+---@field detect fun(gus: UGameUserSettings?): string
+---@field apply fun(presetKey: string)
+
+-- Mirror UE4 enum values (see NeoUI_enums.lua / SlateCore_enums.lua)
 local ENeoL10NCode = {
 	ZH_Hans = 0,
 	ZH_Hant = 1,
@@ -66,6 +98,7 @@ local ESelectInfo = {
 	ESelectInfo_MAX = 4,
 }
 
+---@type table<QualityPresetKey, QualityPreset>
 local QUALITY_PRESETS = {
 	[QUALITY_PRESET_HIGH] = {
 		ResolutionQuality = 100.0,
@@ -91,12 +124,14 @@ local QUALITY_PRESETS = {
 	},
 }
 
+---@type table<ResolutionScaleKey, number>
 local SCALE_VALUES = {
 	[SCALE_PRESET_50] = 50.0,
 	[SCALE_PRESET_75] = 75.0,
 	[SCALE_PRESET_100] = 100.0,
 }
 
+---@type table<ShadowQualityKey, integer>
 local SHADOW_VALUES = {
 	[SHADOW_PRESET_LOW] = 0,
 	[SHADOW_PRESET_MEDIUM] = 1,
@@ -104,6 +139,7 @@ local SHADOW_VALUES = {
 	[SHADOW_PRESET_EPIC] = 3,
 }
 
+---@type table<AntiAliasingKey, integer>
 local AA_VALUES = {
 	[AA_PRESET_OFF] = 0,
 	[AA_PRESET_LOW] = 1,
@@ -111,14 +147,18 @@ local AA_VALUES = {
 	[AA_PRESET_HIGH] = 3,
 }
 
+---@type table<FpsLimitKey, number>
 local FPS_PRESETS = {
 	[FPS_PRESET_30] = 30.0,
 	[FPS_PRESET_60] = 60.0,
 	[FPS_PRESET_NONE] = 0.0,
 }
 
+---@type boolean
 local hooksRegistered = false
+---@type boolean
 local langHookRegistered = false
+---@type boolean
 local isSyncing = false
 
 ---@param message string
@@ -126,8 +166,12 @@ local function log(message)
 	print("[GraphicsOptions] " .. tostring(message) .. "\n")
 end
 
+---@generic T
+---@param param RemoteUnrealParam<T>|T
+---@return T
 local function unwrapParam(param)
 	if type(param) == "userdata" then
+		---@cast param RemoteUnrealParam<any>
 		local ok, value = pcall(function()
 			return param:get()
 		end)
@@ -138,6 +182,8 @@ local function unwrapParam(param)
 	return param
 end
 
+---@param value string|FString|FText|FName|any
+---@return string
 local function toLuaString(value)
 	if type(value) == "string" then
 		return value
@@ -153,30 +199,40 @@ local function toLuaString(value)
 	return tostring(value)
 end
 
+---@return UGameUserSettings?
 local function getGameUserSettings()
 	local cdo = StaticFindObject("/Script/Engine.Default__GameUserSettings")
 	if not cdo or not cdo:IsValid() then
 		return nil
 	end
+	---@cast cdo UGameUserSettings
 	local gus = cdo:GetGameUserSettings()
+	---@cast gus UGameUserSettings?
 	if not gus or not gus:IsValid() then
 		return nil
 	end
 	return gus
 end
 
+---@param gus UGameUserSettings
+---@param message string
 local function commitSettings(gus, message)
 	gus:ApplyNonResolutionSettings()
 	gus:SaveSettings()
 	log(message)
 end
 
+---@param gus UGameUserSettings?
+---@return number?
 local function getResolutionScaleValue(gus)
 	if not gus then
 		return nil
 	end
+	---@type { CurrentScaleNormalized?: number }, { CurrentScaleValue?: number }, { MinScaleValue?: number }, { MaxScaleValue?: number }
 	local norm, val, minV, maxV = {}, {}, {}, {}
 	local ok = pcall(function()
+		-- UE4SS populates float out-params via tables, though Engine.lua types them as numbers.
+		---@diagnostic disable-next-line: param-type-mismatch
 		gus:GetResolutionScaleInformationEx(norm, val, minV, maxV)
 	end)
 	if ok and type(val.CurrentScaleValue) == "number" then
@@ -185,9 +241,11 @@ local function getResolutionScaleValue(gus)
 	return nil
 end
 
+---@return ENeoL10NCode
 local function getCurrentLangCode()
 	local l10n = StaticFindObject("/Script/NeoUI.Default__NeoUIL10NCenter")
 	if l10n and l10n:IsValid() then
+		---@cast l10n UNeoUIL10NCenter
 		local ok, code = pcall(function()
 			return l10n:L10N_CurLanCode()
 		end)
@@ -198,6 +256,9 @@ local function getCurrentLangCode()
 	return ENeoL10NCode.EN
 end
 
+---@param gus UGameUserSettings
+---@param preset QualityPreset
+---@return boolean
 local function matchesQualityPreset(gus, preset)
 	local scale = getResolutionScaleValue(gus)
 	if scale ~= nil and math.abs(scale - preset.ResolutionQuality) >= 0.5 then
@@ -214,6 +275,8 @@ local function matchesQualityPreset(gus, preset)
 		and gus:GetShadingQuality() == preset.ShadingQuality
 end
 
+---@param gus UGameUserSettings?
+---@return QualityPresetKey
 local function detectQualityPreset(gus)
 	if not gus then
 		return QUALITY_PRESET_HIGH
@@ -229,6 +292,7 @@ local function detectQualityPreset(gus)
 	return QUALITY_PRESET_CUSTOM
 end
 
+---@param presetKey QualityPresetKey
 local function applyQualityPreset(presetKey)
 	if presetKey == QUALITY_PRESET_CUSTOM then
 		return
@@ -259,6 +323,8 @@ local function applyQualityPreset(presetKey)
 	commitSettings(gus, "Applied quality preset: " .. presetKey)
 end
 
+---@param gus UGameUserSettings?
+---@return ResolutionScaleKey
 local function detectResolutionScalePreset(gus)
 	local scale = getResolutionScaleValue(gus)
 	if scale == nil then
@@ -273,6 +339,7 @@ local function detectResolutionScalePreset(gus)
 	return SCALE_PRESET_100
 end
 
+---@param presetKey ResolutionScaleKey
 local function applyResolutionScalePreset(presetKey)
 	local value = SCALE_VALUES[presetKey]
 	if value == nil then
@@ -290,27 +357,39 @@ local function applyResolutionScalePreset(presetKey)
 	commitSettings(gus, "Applied resolution scale: " .. presetKey .. "%")
 end
 
+---@generic K
+---@param value integer
+---@param keyByValue table<integer, K>
+---@param fallback K
+---@return K
 local function detectLevelPreset(value, keyByValue, fallback)
 	return keyByValue[value] or fallback
 end
 
+---@type table<integer, ShadowQualityKey>
 local SHADOW_KEYS_BY_VALUE = {}
 for k, v in pairs(SHADOW_VALUES) do
 	SHADOW_KEYS_BY_VALUE[v] = k
 end
 
+---@type table<integer, AntiAliasingKey>
 local AA_KEYS_BY_VALUE = {}
 for k, v in pairs(AA_VALUES) do
 	AA_KEYS_BY_VALUE[v] = k
 end
 
+---@param gus UGameUserSettings?
+---@return ShadowQualityKey
 local function detectShadowPreset(gus)
 	if not gus then
 		return SHADOW_PRESET_EPIC
 	end
-	return detectLevelPreset(gus:GetShadowQuality(), SHADOW_KEYS_BY_VALUE, SHADOW_PRESET_EPIC)
+	local quality = gus:GetShadowQuality()
+	---@cast quality integer
+	return detectLevelPreset(quality, SHADOW_KEYS_BY_VALUE, SHADOW_PRESET_EPIC)
 end
 
+---@param presetKey ShadowQualityKey
 local function applyShadowPreset(presetKey)
 	local level = SHADOW_VALUES[presetKey]
 	if level == nil then
@@ -328,13 +407,18 @@ local function applyShadowPreset(presetKey)
 	commitSettings(gus, "Applied shadow quality: " .. presetKey .. " (" .. tostring(level) .. ")")
 end
 
+---@param gus UGameUserSettings?
+---@return AntiAliasingKey
 local function detectAntiAliasingPreset(gus)
 	if not gus then
 		return AA_PRESET_HIGH
 	end
-	return detectLevelPreset(gus:GetAntiAliasingQuality(), AA_KEYS_BY_VALUE, AA_PRESET_HIGH)
+	local quality = gus:GetAntiAliasingQuality()
+	---@cast quality integer
+	return detectLevelPreset(quality, AA_KEYS_BY_VALUE, AA_PRESET_HIGH)
 end
 
+---@param presetKey AntiAliasingKey
 local function applyAntiAliasingPreset(presetKey)
 	local level = AA_VALUES[presetKey]
 	if level == nil then
@@ -352,12 +436,15 @@ local function applyAntiAliasingPreset(presetKey)
 	commitSettings(gus, "Applied anti-aliasing: " .. presetKey .. " (" .. tostring(level) .. ")")
 end
 
+---@param gus UGameUserSettings?
+---@return FpsLimitKey
 local function detectFpsPreset(gus)
 	if not gus then
 		return FPS_PRESET_NONE
 	end
 
 	local limit = gus:GetFrameRateLimit()
+	---@cast limit number
 	if limit > 0 and math.abs(limit - 30.0) < 0.5 then
 		return FPS_PRESET_30
 	elseif limit > 0 and math.abs(limit - 60.0) < 0.5 then
@@ -367,6 +454,7 @@ local function detectFpsPreset(gus)
 	return FPS_PRESET_NONE
 end
 
+---@param presetKey FpsLimitKey
 local function applyFpsPreset(presetKey)
 	local limit = FPS_PRESETS[presetKey]
 	if limit == nil then
@@ -384,6 +472,7 @@ local function applyFpsPreset(presetKey)
 	commitSettings(gus, "Applied FPS limit: " .. presetKey .. " (" .. tostring(limit) .. ")")
 end
 
+---@type RowLabels
 local ZH_QUALITY_LABELS = {
 	Title = "画质",
 	[QUALITY_PRESET_HIGH] = "高",
@@ -391,6 +480,7 @@ local ZH_QUALITY_LABELS = {
 	[QUALITY_PRESET_CUSTOM] = "自定义",
 }
 
+---@type RowLabels
 local ZH_SCALE_LABELS = {
 	Title = "分辨率缩放",
 	[SCALE_PRESET_50] = "50%",
@@ -398,6 +488,7 @@ local ZH_SCALE_LABELS = {
 	[SCALE_PRESET_100] = "100%",
 }
 
+---@type RowLabels
 local ZH_SHADOW_LABELS = {
 	Title = "阴影质量",
 	[SHADOW_PRESET_LOW] = "低",
@@ -406,6 +497,7 @@ local ZH_SHADOW_LABELS = {
 	[SHADOW_PRESET_EPIC] = "极高",
 }
 
+---@type RowLabels
 local ZH_AA_LABELS = {
 	Title = "抗锯齿",
 	[AA_PRESET_OFF] = "关",
@@ -414,6 +506,7 @@ local ZH_AA_LABELS = {
 	[AA_PRESET_HIGH] = "高",
 }
 
+---@type RowLabels
 local ZH_FPS_LABELS = {
 	Title = "帧率上限",
 	[FPS_PRESET_30] = "30",
@@ -421,6 +514,7 @@ local ZH_FPS_LABELS = {
 	[FPS_PRESET_NONE] = "无",
 }
 
+---@type CustomRowDef[]
 local CUSTOM_ROWS = {
 	{
 		name = "Quality",
@@ -517,6 +611,7 @@ local CUSTOM_ROWS = {
 	},
 }
 
+---@type table<integer, CustomRowDef>
 local ROWS_BY_LINE_ID = {}
 for _, row in ipairs(CUSTOM_ROWS) do
 	ROWS_BY_LINE_ID[row.lineId] = row
@@ -528,16 +623,23 @@ for _, row in ipairs(CUSTOM_ROWS) do
 	end
 end
 
+---@param row CustomRowDef
+---@return RowLabels
 local function getRowLabels(row)
 	local langCode = getCurrentLangCode()
 	return row.labelsByLang[langCode] or row.labelsByLang[ENeoL10NCode.EN]
 end
 
+---@param verticalBox UVerticalBox
+---@param lineId integer
+---@return UBPVE_JHConfigVideoItem2_C?
 local function findCustomItem(verticalBox, lineId)
 	local count = verticalBox:GetChildrenCount()
+	---@cast count integer
 	for i = 0, count - 1 do
 		local child = verticalBox:GetChildAt(i)
 		if child and child:IsValid() then
+			---@cast child UBPVE_JHConfigVideoItem2_C
 			local ok, matches = pcall(function()
 				return child.CategoryId == CUSTOM_CATEGORY_ID and child.LineId == lineId
 			end)
@@ -549,6 +651,8 @@ local function findCustomItem(verticalBox, lineId)
 	return nil
 end
 
+---@param item UBPVE_JHConfigVideoItem2_C?
+---@return CustomRowDef?
 local function findRowDefForItem(item)
 	if not item or not item:IsValid() then
 		return nil
@@ -565,6 +669,8 @@ local function findRowDefForItem(item)
 	return nil
 end
 
+---@param item UBPVE_JHConfigVideoItem2_C
+---@param row CustomRowDef
 local function syncRowItem(item, row)
 	local cb = item.CB_Main
 	if not cb or not cb:IsValid() then
@@ -577,7 +683,12 @@ local function syncRowItem(item, row)
 
 	local textLib = StaticFindObject("/Script/Engine.Default__KismetTextLibrary")
 	if textLib and textLib:IsValid() and item.TXT_Title and item.TXT_Title:IsValid() then
-		item.TXT_Title:SetText(textLib:Conv_StringToText(labels.Title))
+		---@cast textLib UKismetTextLibrary
+		-- UE4SS accepts Lua strings for FString parameters at runtime.
+		---@diagnostic disable-next-line: param-type-mismatch
+		local titleText = textLib:Conv_StringToText(labels.Title)
+		---@cast titleText FText
+		item.TXT_Title:SetText(titleText)
 	end
 
 	isSyncing = true
@@ -595,10 +706,12 @@ local function syncRowItem(item, row)
 		if needsRebuild then
 			cb:ClearOptions()
 			for _, key in ipairs(options) do
+				---@diagnostic disable-next-line: param-type-mismatch
 				cb:AddOption(labels[key])
 			end
 		end
 
+		---@diagnostic disable-next-line: param-type-mismatch
 		cb:SetSelectedOption(labels[currentKey])
 	end)
 	isSyncing = false
@@ -608,6 +721,7 @@ local function syncRowItem(item, row)
 	end
 end
 
+---@param parentBox UVerticalBox?
 local function syncParentRows(parentBox)
 	if not parentBox or not parentBox:IsValid() then
 		return
@@ -620,11 +734,13 @@ local function syncParentRows(parentBox)
 	end
 end
 
+---@param videoView UBPMV_JHConfigVideo_C?
 local function injectOrSync(videoView)
 	if not videoView or not videoView:IsValid() then
 		return
 	end
 
+	---@type UWidget?
 	local lastLine = videoView.Line2
 	if not lastLine or not lastLine:IsValid() then
 		lastLine = videoView.Line1
@@ -640,11 +756,14 @@ local function injectOrSync(videoView)
 	if not parentBox or not parentBox:IsValid() then
 		return
 	end
+	---@cast parentBox UVerticalBox
 
 	local itemClass = StaticFindObject(VIDEO_ITEM_CLASS_PATH)
 	local widgetLib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
 	local owningPlayer = videoView:GetOwningPlayer()
+	---@cast owningPlayer APlayerController
 
+	---@type UWidget
 	local prevWidget = lastLine
 	local addedAny = false
 
@@ -659,8 +778,11 @@ local function injectOrSync(videoView)
 				log("WidgetBlueprintLibrary not available.")
 				return
 			end
+			---@cast itemClass UClass
+			---@cast widgetLib UWidgetBlueprintLibrary
 
 			item = widgetLib:Create(videoView, itemClass, owningPlayer)
+			---@cast item UBPVE_JHConfigVideoItem2_C
 			if not item or not item:IsValid() then
 				log("Failed to create " .. row.name .. " item widget.")
 				return
@@ -670,6 +792,7 @@ local function injectOrSync(videoView)
 			item.LineId = row.lineId
 
 			local slot = parentBox:AddChildToVerticalBox(item)
+			---@cast slot UVerticalBoxSlot
 			if slot and slot:IsValid() then
 				slot:SetPadding({ Left = 0.0, Top = 0.0, Right = 0.0, Bottom = 5.0 })
 			end
@@ -702,6 +825,7 @@ local function injectOrSync(videoView)
 end
 
 local function injectExistingViews()
+	---@type UBPMV_JHConfigVideo_C[]?
 	local views = FindAllOf("BPMV_JHConfigVideo_C")
 	if not views then
 		return
@@ -714,6 +838,7 @@ local function injectExistingViews()
 	end
 end
 
+---@return boolean
 local function ensureLangHookRegistered()
 	if langHookRegistered then
 		return true
@@ -725,6 +850,8 @@ local function ensureLangHookRegistered()
 		return false
 	end
 
+	-- UE4SS supports a 3rd post-hook callback for native UFunctions; Types.lua only declares 2 args.
+	---@diagnostic disable-next-line: redundant-parameter
 	RegisterHook(fnPath, function() end, function()
 		ExecuteInGameThread(injectExistingViews)
 	end)
@@ -733,6 +860,7 @@ local function ensureLangHookRegistered()
 	return true
 end
 
+---@return boolean
 local function ensureHooksRegistered()
 	ensureLangHookRegistered()
 
@@ -746,6 +874,7 @@ local function ensureHooksRegistered()
 		return false
 	end
 
+	---@param Context RemoteUnrealParam<UBPMV_JHConfigVideo_C>|UBPMV_JHConfigVideo_C
 	RegisterHook(VIDEO_VIEW_CONSTRUCT_FN, function(Context)
 		local videoView = unwrapParam(Context)
 		local ok, err = pcall(injectOrSync, videoView)
@@ -754,6 +883,9 @@ local function ensureHooksRegistered()
 		end
 	end)
 
+	---@param Context RemoteUnrealParam<UBPVE_JHConfigVideoItem2_C>|UBPVE_JHConfigVideoItem2_C
+	---@param SelectedItem RemoteUnrealParam<FString>|FString
+	---@param SelectionType RemoteUnrealParam<ESelectInfo>|ESelectInfo
 	RegisterHook(VIDEO_ITEM_SELECTION_FN, function(Context, SelectedItem, SelectionType)
 		if isSyncing then
 			return
@@ -771,7 +903,7 @@ local function ensureHooksRegistered()
 		end
 
 		local selectedLabel = toLuaString(unwrapParam(SelectedItem))
-		local presetKey = row.labelToKey[selectedLabel]
+		local presetKey = row.labelToKey and row.labelToKey[selectedLabel] or nil
 		if not presetKey then
 			return
 		end
@@ -782,7 +914,9 @@ local function ensureHooksRegistered()
 			return
 		end
 
-		syncParentRows(item:GetParent())
+		local parentBox = item:GetParent()
+		---@cast parentBox UVerticalBox?
+		syncParentRows(parentBox)
 	end)
 
 	hooksRegistered = true
@@ -793,6 +927,9 @@ end
 local function start()
 	log("Initializing...")
 
+	-- UE4SS passes the constructed object to NotifyOnNewObject; Types.lua types Callback as fun().
+	---@param obj UBPMV_JHConfigVideo_C
+	---@diagnostic disable-next-line: redundant-parameter
 	NotifyOnNewObject("/Script/JH.JHNeoUIConfig_VideoView", function(obj)
 		ExecuteInGameThread(function()
 			ensureHooksRegistered()
