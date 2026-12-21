@@ -608,8 +608,8 @@ local CUSTOM_ROWS = {
 	makeScalabilityRow({
 		name = "ShadowQuality",
 		lineId = 102,
-		enTitle = "Shadow Quality",
-		zhTitle = "阴影质量",
+		enTitle = "Shadow",
+		zhTitle = "阴影",
 		getters = {
 			function(gus)
 				local v = gus:GetShadowQuality()
