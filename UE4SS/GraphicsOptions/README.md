@@ -11,6 +11,7 @@ A [UE4SS] mod that adds more options to **Settings -> Graphics** and persists th
 - **Shadow Quality:** `Low`, `Medium`, `High`, `Epic`
 - **Anti-Aliasing:** `Off`, `Low`, `Medium`, `High`
 - **FPS Limit:** `30`, `60`, `None` _(note: the game's `DefaultEngine.ini` enables `bSmoothFrameRate=True` with an `80` FPS upper bound when `FrameRateLimit` is `0`)_
+- And more.
 
 All options apply immediately and save through Unreal's `UGameUserSettings`.
 
