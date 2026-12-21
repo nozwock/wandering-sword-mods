@@ -14,10 +14,11 @@ local SCALE_PRESET_50 = "50"
 local SCALE_PRESET_75 = "75"
 local SCALE_PRESET_100 = "100"
 
-local SHADOW_PRESET_LOW = "Low"
-local SHADOW_PRESET_MEDIUM = "Medium"
-local SHADOW_PRESET_HIGH = "High"
-local SHADOW_PRESET_EPIC = "Epic"
+local LEVEL_PRESET_LOW = "Low"
+local LEVEL_PRESET_MEDIUM = "Medium"
+local LEVEL_PRESET_HIGH = "High"
+local LEVEL_PRESET_EPIC = "Epic"
+local LEVEL_PRESET_CUSTOM = "Custom"
 
 local AA_PRESET_OFF = "Off"
 local AA_PRESET_LOW = "Low"
@@ -30,7 +31,7 @@ local FPS_PRESET_NONE = "None"
 
 ---@alias QualityPresetKey "High"|"Low"|"Custom"
 ---@alias ResolutionScaleKey "50"|"75"|"100"
----@alias ShadowQualityKey "Low"|"Medium"|"High"|"Epic"
+---@alias ScalabilityLevelKey "Low"|"Medium"|"High"|"Epic"|"Custom"
 ---@alias AntiAliasingKey "Off"|"Low"|"Medium"|"High"
 ---@alias FpsLimitKey "30"|"60"|"None"
 
@@ -131,12 +132,12 @@ local SCALE_VALUES = {
 	[SCALE_PRESET_100] = 100.0,
 }
 
----@type table<ShadowQualityKey, integer>
-local SHADOW_VALUES = {
-	[SHADOW_PRESET_LOW] = 0,
-	[SHADOW_PRESET_MEDIUM] = 1,
-	[SHADOW_PRESET_HIGH] = 2,
-	[SHADOW_PRESET_EPIC] = 3,
+---@type table<ScalabilityLevelKey, integer>
+local LEVEL_VALUES = {
+	[LEVEL_PRESET_LOW] = 0,
+	[LEVEL_PRESET_MEDIUM] = 1,
+	[LEVEL_PRESET_HIGH] = 2,
+	[LEVEL_PRESET_EPIC] = 3,
 }
 
 ---@type table<AntiAliasingKey, integer>
@@ -366,10 +367,10 @@ local function detectLevelPreset(value, keyByValue, fallback)
 	return keyByValue[value] or fallback
 end
 
----@type table<integer, ShadowQualityKey>
-local SHADOW_KEYS_BY_VALUE = {}
-for k, v in pairs(SHADOW_VALUES) do
-	SHADOW_KEYS_BY_VALUE[v] = k
+---@type table<integer, ScalabilityLevelKey>
+local LEVEL_KEYS_BY_VALUE = {}
+for k, v in pairs(LEVEL_VALUES) do
+	LEVEL_KEYS_BY_VALUE[v] = k
 end
 
 ---@type table<integer, AntiAliasingKey>
@@ -378,33 +379,90 @@ for k, v in pairs(AA_VALUES) do
 	AA_KEYS_BY_VALUE[v] = k
 end
 
----@param gus UGameUserSettings?
----@return ShadowQualityKey
-local function detectShadowPreset(gus)
-	if not gus then
-		return SHADOW_PRESET_EPIC
-	end
-	local quality = gus:GetShadowQuality()
-	---@cast quality integer
-	return detectLevelPreset(quality, SHADOW_KEYS_BY_VALUE, SHADOW_PRESET_EPIC)
-end
+---@class ScalabilityRowSpec
+---@field name string
+---@field lineId integer
+---@field enTitle string
+---@field zhTitle string
+---@field getters (fun(gus: UGameUserSettings): integer)[]
+---@field setters (fun(gus: UGameUserSettings, level: integer))[]
 
----@param presetKey ShadowQualityKey
-local function applyShadowPreset(presetKey)
-	local level = SHADOW_VALUES[presetKey]
-	if level == nil then
-		log("Unknown shadow quality preset: " .. tostring(presetKey))
-		return
-	end
+---@param spec ScalabilityRowSpec
+---@return CustomRowDef
+local function makeScalabilityRow(spec)
+	local baseOptions = { LEVEL_PRESET_LOW, LEVEL_PRESET_MEDIUM, LEVEL_PRESET_HIGH, LEVEL_PRESET_EPIC }
+	local allOptions = {
+		LEVEL_PRESET_LOW,
+		LEVEL_PRESET_MEDIUM,
+		LEVEL_PRESET_HIGH,
+		LEVEL_PRESET_EPIC,
+		LEVEL_PRESET_CUSTOM,
+	}
 
-	local gus = getGameUserSettings()
-	if not gus then
-		log("UGameUserSettings is not available.")
-		return
-	end
+	---@type RowLabels
+	local zhLabels = {
+		Title = spec.zhTitle,
+		[LEVEL_PRESET_LOW] = "低",
+		[LEVEL_PRESET_MEDIUM] = "中",
+		[LEVEL_PRESET_HIGH] = "高",
+		[LEVEL_PRESET_EPIC] = "极高",
+		[LEVEL_PRESET_CUSTOM] = "自定义",
+	}
 
-	gus:SetShadowQuality(level)
-	commitSettings(gus, "Applied shadow quality: " .. presetKey .. " (" .. tostring(level) .. ")")
+	return {
+		name = spec.name,
+		lineId = spec.lineId,
+		order = allOptions,
+		getOptions = function(currentKey)
+			if currentKey == LEVEL_PRESET_CUSTOM then
+				return allOptions
+			end
+			return baseOptions
+		end,
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = zhLabels,
+			[ENeoL10NCode.ZH_Hant] = zhLabels,
+			[ENeoL10NCode.EN] = {
+				Title = spec.enTitle,
+				[LEVEL_PRESET_LOW] = "Low",
+				[LEVEL_PRESET_MEDIUM] = "Medium",
+				[LEVEL_PRESET_HIGH] = "High",
+				[LEVEL_PRESET_EPIC] = "Epic",
+				[LEVEL_PRESET_CUSTOM] = "Custom",
+			},
+		},
+		detect = function(gus)
+			if not gus then
+				return LEVEL_PRESET_EPIC
+			end
+			local first = spec.getters[1](gus)
+			for i = 2, #spec.getters do
+				if spec.getters[i](gus) ~= first then
+					return LEVEL_PRESET_CUSTOM
+				end
+			end
+			return detectLevelPreset(first, LEVEL_KEYS_BY_VALUE, LEVEL_PRESET_CUSTOM)
+		end,
+		apply = function(presetKey)
+			if presetKey == LEVEL_PRESET_CUSTOM then
+				return
+			end
+			local level = LEVEL_VALUES[presetKey]
+			if level == nil then
+				log("Unknown " .. spec.name .. " preset: " .. tostring(presetKey))
+				return
+			end
+			local gus = getGameUserSettings()
+			if not gus then
+				log("UGameUserSettings is not available.")
+				return
+			end
+			for _, setter in ipairs(spec.setters) do
+				setter(gus, level)
+			end
+			commitSettings(gus, "Applied " .. spec.name .. ": " .. presetKey .. " (" .. tostring(level) .. ")")
+		end,
+	}
 end
 
 ---@param gus UGameUserSettings?
@@ -489,15 +547,6 @@ local ZH_SCALE_LABELS = {
 }
 
 ---@type RowLabels
-local ZH_SHADOW_LABELS = {
-	Title = "阴影质量",
-	[SHADOW_PRESET_LOW] = "低",
-	[SHADOW_PRESET_MEDIUM] = "中",
-	[SHADOW_PRESET_HIGH] = "高",
-	[SHADOW_PRESET_EPIC] = "极高",
-}
-
----@type RowLabels
 local ZH_AA_LABELS = {
 	Title = "抗锯齿",
 	[AA_PRESET_OFF] = "关",
@@ -556,24 +605,24 @@ local CUSTOM_ROWS = {
 		detect = detectResolutionScalePreset,
 		apply = applyResolutionScalePreset,
 	},
-	{
+	makeScalabilityRow({
 		name = "ShadowQuality",
 		lineId = 102,
-		order = { SHADOW_PRESET_LOW, SHADOW_PRESET_MEDIUM, SHADOW_PRESET_HIGH, SHADOW_PRESET_EPIC },
-		labelsByLang = {
-			[ENeoL10NCode.ZH_Hans] = ZH_SHADOW_LABELS,
-			[ENeoL10NCode.ZH_Hant] = ZH_SHADOW_LABELS,
-			[ENeoL10NCode.EN] = {
-				Title = "Shadow Quality",
-				[SHADOW_PRESET_LOW] = "Low",
-				[SHADOW_PRESET_MEDIUM] = "Medium",
-				[SHADOW_PRESET_HIGH] = "High",
-				[SHADOW_PRESET_EPIC] = "Epic",
-			},
+		enTitle = "Shadow Quality",
+		zhTitle = "阴影质量",
+		getters = {
+			function(gus)
+				local v = gus:GetShadowQuality()
+				---@cast v integer
+				return v
+			end,
 		},
-		detect = detectShadowPreset,
-		apply = applyShadowPreset,
-	},
+		setters = {
+			function(gus, level)
+				gus:SetShadowQuality(level)
+			end,
+		},
+	}),
 	{
 		name = "AntiAliasing",
 		lineId = 103,
@@ -592,6 +641,94 @@ local CUSTOM_ROWS = {
 		detect = detectAntiAliasingPreset,
 		apply = applyAntiAliasingPreset,
 	},
+	makeScalabilityRow({
+		name = "Effects",
+		lineId = 104,
+		enTitle = "Effects",
+		zhTitle = "特效",
+		getters = {
+			function(gus)
+				local v = gus:GetVisualEffectQuality()
+				---@cast v integer
+				return v
+			end,
+			function(gus)
+				local v = gus:GetPostProcessingQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetVisualEffectQuality(level)
+			end,
+			function(gus, level)
+				gus:SetPostProcessingQuality(level)
+			end,
+		},
+	}),
+	makeScalabilityRow({
+		name = "TexturesAndShading",
+		lineId = 105,
+		enTitle = "Textures & Shading",
+		zhTitle = "纹理与着色",
+		getters = {
+			function(gus)
+				local v = gus:GetTextureQuality()
+				---@cast v integer
+				return v
+			end,
+			function(gus)
+				local v = gus:GetShadingQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetTextureQuality(level)
+			end,
+			function(gus, level)
+				gus:SetShadingQuality(level)
+			end,
+		},
+	}),
+	makeScalabilityRow({
+		name = "ViewDistance",
+		lineId = 106,
+		enTitle = "View Distance",
+		zhTitle = "视距",
+		getters = {
+			function(gus)
+				local v = gus:GetViewDistanceQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetViewDistanceQuality(level)
+			end,
+		},
+	}),
+	makeScalabilityRow({
+		name = "Foliage",
+		lineId = 107,
+		enTitle = "Foliage",
+		zhTitle = "植被",
+		getters = {
+			function(gus)
+				local v = gus:GetFoliageQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetFoliageQuality(level)
+			end,
+		},
+	}),
 	{
 		name = "FPSLimit",
 		lineId = 100,
