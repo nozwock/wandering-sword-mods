@@ -566,6 +566,23 @@ local ZH_FPS_LABELS = {
 ---@type CustomRowDef[]
 local CUSTOM_ROWS = {
 	{
+		name = "FPSLimit",
+		lineId = 100,
+		order = { FPS_PRESET_30, FPS_PRESET_60, FPS_PRESET_NONE },
+		labelsByLang = {
+			[ENeoL10NCode.ZH_Hans] = ZH_FPS_LABELS,
+			[ENeoL10NCode.ZH_Hant] = ZH_FPS_LABELS,
+			[ENeoL10NCode.EN] = {
+				Title = "FPS Limit",
+				[FPS_PRESET_30] = "30",
+				[FPS_PRESET_60] = "60",
+				[FPS_PRESET_NONE] = "None",
+			},
+		},
+		detect = detectFpsPreset,
+		apply = applyFpsPreset,
+	},
+	{
 		name = "Quality",
 		lineId = 99,
 		order = { QUALITY_PRESET_HIGH, QUALITY_PRESET_LOW, QUALITY_PRESET_CUSTOM },
@@ -605,24 +622,6 @@ local CUSTOM_ROWS = {
 		detect = detectResolutionScalePreset,
 		apply = applyResolutionScalePreset,
 	},
-	makeScalabilityRow({
-		name = "ShadowQuality",
-		lineId = 102,
-		enTitle = "Shadow",
-		zhTitle = "阴影",
-		getters = {
-			function(gus)
-				local v = gus:GetShadowQuality()
-				---@cast v integer
-				return v
-			end,
-		},
-		setters = {
-			function(gus, level)
-				gus:SetShadowQuality(level)
-			end,
-		},
-	}),
 	{
 		name = "AntiAliasing",
 		lineId = 103,
@@ -641,58 +640,6 @@ local CUSTOM_ROWS = {
 		detect = detectAntiAliasingPreset,
 		apply = applyAntiAliasingPreset,
 	},
-	makeScalabilityRow({
-		name = "Effects",
-		lineId = 104,
-		enTitle = "Effects",
-		zhTitle = "特效",
-		getters = {
-			function(gus)
-				local v = gus:GetVisualEffectQuality()
-				---@cast v integer
-				return v
-			end,
-			function(gus)
-				local v = gus:GetPostProcessingQuality()
-				---@cast v integer
-				return v
-			end,
-		},
-		setters = {
-			function(gus, level)
-				gus:SetVisualEffectQuality(level)
-			end,
-			function(gus, level)
-				gus:SetPostProcessingQuality(level)
-			end,
-		},
-	}),
-	makeScalabilityRow({
-		name = "TexturesAndShading",
-		lineId = 105,
-		enTitle = "Textures & Shading",
-		zhTitle = "纹理与着色",
-		getters = {
-			function(gus)
-				local v = gus:GetTextureQuality()
-				---@cast v integer
-				return v
-			end,
-			function(gus)
-				local v = gus:GetShadingQuality()
-				---@cast v integer
-				return v
-			end,
-		},
-		setters = {
-			function(gus, level)
-				gus:SetTextureQuality(level)
-			end,
-			function(gus, level)
-				gus:SetShadingQuality(level)
-			end,
-		},
-	}),
 	makeScalabilityRow({
 		name = "ViewDistance",
 		lineId = 106,
@@ -729,23 +676,76 @@ local CUSTOM_ROWS = {
 			end,
 		},
 	}),
-	{
-		name = "FPSLimit",
-		lineId = 100,
-		order = { FPS_PRESET_30, FPS_PRESET_60, FPS_PRESET_NONE },
-		labelsByLang = {
-			[ENeoL10NCode.ZH_Hans] = ZH_FPS_LABELS,
-			[ENeoL10NCode.ZH_Hant] = ZH_FPS_LABELS,
-			[ENeoL10NCode.EN] = {
-				Title = "FPS Limit",
-				[FPS_PRESET_30] = "30",
-				[FPS_PRESET_60] = "60",
-				[FPS_PRESET_NONE] = "None",
-			},
+	makeScalabilityRow({
+		name = "TexturesAndShading",
+		lineId = 105,
+		enTitle = "Textures & Shading",
+		zhTitle = "纹理与着色",
+		getters = {
+			function(gus)
+				local v = gus:GetTextureQuality()
+				---@cast v integer
+				return v
+			end,
+			function(gus)
+				local v = gus:GetShadingQuality()
+				---@cast v integer
+				return v
+			end,
 		},
-		detect = detectFpsPreset,
-		apply = applyFpsPreset,
-	},
+		setters = {
+			function(gus, level)
+				gus:SetTextureQuality(level)
+			end,
+			function(gus, level)
+				gus:SetShadingQuality(level)
+			end,
+		},
+	}),
+	makeScalabilityRow({
+		name = "ShadowQuality",
+		lineId = 102,
+		enTitle = "Shadow",
+		zhTitle = "阴影",
+		getters = {
+			function(gus)
+				local v = gus:GetShadowQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetShadowQuality(level)
+			end,
+		},
+	}),
+	makeScalabilityRow({
+		name = "Effects",
+		lineId = 104,
+		enTitle = "Effects",
+		zhTitle = "特效",
+		getters = {
+			function(gus)
+				local v = gus:GetVisualEffectQuality()
+				---@cast v integer
+				return v
+			end,
+			function(gus)
+				local v = gus:GetPostProcessingQuality()
+				---@cast v integer
+				return v
+			end,
+		},
+		setters = {
+			function(gus, level)
+				gus:SetVisualEffectQuality(level)
+			end,
+			function(gus, level)
+				gus:SetPostProcessingQuality(level)
+			end,
+		},
+	}),
 }
 
 ---@type table<integer, CustomRowDef>
