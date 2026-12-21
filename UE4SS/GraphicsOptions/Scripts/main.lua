@@ -5,6 +5,7 @@ local VIDEO_ITEM_SELECTION_FN = VIDEO_ITEM_CLASS_PATH
 	.. ":BndEvt__BPVE_JHConfigVideoItem2_CB_Main_K2Node_ComponentBoundEvent_0_OnSelectionChangedEvent__DelegateSignature"
 
 local CUSTOM_CATEGORY_ID = 99
+local VIDEO_TAB_INDEX = 1 -- CT_Contents slot[1] / BTN_Video.TabIndex in BPMV_ConfigView2
 
 local QUALITY_PRESET_HIGH = "High"
 local QUALITY_PRESET_LOW = "Low"
@@ -160,6 +161,8 @@ local hooksRegistered = false
 ---@type boolean
 local langHookRegistered = false
 ---@type boolean
+local revertHookRegistered = false
+---@type boolean
 local isSyncing = false
 
 ---@param message string
@@ -293,6 +296,20 @@ local function detectQualityPreset(gus)
 	return QUALITY_PRESET_CUSTOM
 end
 
+---@param gus UGameUserSettings
+---@param preset QualityPreset
+local function applyQualityFields(gus, preset)
+	gus:SetResolutionScaleValueEx(preset.ResolutionQuality)
+	gus:SetViewDistanceQuality(preset.ViewDistanceQuality)
+	gus:SetAntiAliasingQuality(preset.AntiAliasingQuality)
+	gus:SetShadowQuality(preset.ShadowQuality)
+	gus:SetPostProcessingQuality(preset.PostProcessQuality)
+	gus:SetTextureQuality(preset.TextureQuality)
+	gus:SetVisualEffectQuality(preset.EffectsQuality)
+	gus:SetFoliageQuality(preset.FoliageQuality)
+	gus:SetShadingQuality(preset.ShadingQuality)
+end
+
 ---@param presetKey QualityPresetKey
 local function applyQualityPreset(presetKey)
 	if presetKey == QUALITY_PRESET_CUSTOM then
@@ -311,16 +328,7 @@ local function applyQualityPreset(presetKey)
 		return
 	end
 
-	gus:SetResolutionScaleValueEx(preset.ResolutionQuality)
-	gus:SetViewDistanceQuality(preset.ViewDistanceQuality)
-	gus:SetAntiAliasingQuality(preset.AntiAliasingQuality)
-	gus:SetShadowQuality(preset.ShadowQuality)
-	gus:SetPostProcessingQuality(preset.PostProcessQuality)
-	gus:SetTextureQuality(preset.TextureQuality)
-	gus:SetVisualEffectQuality(preset.EffectsQuality)
-	gus:SetFoliageQuality(preset.FoliageQuality)
-	gus:SetShadingQuality(preset.ShadingQuality)
-
+	applyQualityFields(gus, preset)
 	commitSettings(gus, "Applied quality preset: " .. presetKey)
 end
 
@@ -997,9 +1005,68 @@ local function ensureLangHookRegistered()
 	return true
 end
 
+local function resetCustomVideoSettings()
+	local gus = getGameUserSettings()
+	if not gus then
+		log("UGameUserSettings is not available.")
+		return
+	end
+
+	applyQualityFields(gus, QUALITY_PRESETS[QUALITY_PRESET_HIGH])
+	gus:SetFrameRateLimit(FPS_PRESETS[FPS_PRESET_NONE])
+	commitSettings(gus, "Reset custom Graphics options to defaults (High, FPS Limit: None).")
+	injectExistingViews()
+end
+
+---@return boolean
+local function ensureRevertHookRegistered()
+	if revertHookRegistered then
+		return true
+	end
+
+	local fnPath = "/Script/JH.JHNeoUIConfigModuleView2:HandleRevertBtn"
+	local fn = StaticFindObject(fnPath)
+	if not fn or not fn:IsValid() then
+		return false
+	end
+
+	local pendingVideoRevert = false
+	-- UE4SS supports a 3rd post-hook callback for native UFunctions; Types.lua only declares 2 args.
+	---@param Context RemoteUnrealParam<UBPMV_ConfigView2_C>|UBPMV_ConfigView2_C
+	RegisterHook(fnPath, function(Context)
+		local configView = unwrapParam(Context)
+		if not configView or not configView:IsValid() then
+			pendingVideoRevert = false
+			return
+		end
+		local switcher = configView.CT_Contents
+		if not switcher or not switcher:IsValid() then
+			pendingVideoRevert = false
+			return
+		end
+		local activeIndex = switcher:GetActiveWidgetIndex()
+		---@cast activeIndex integer
+		pendingVideoRevert = activeIndex == VIDEO_TAB_INDEX
+	---@diagnostic disable-next-line: redundant-parameter
+	end, function()
+		if not pendingVideoRevert then
+			return
+		end
+		pendingVideoRevert = false
+		local ok, err = pcall(resetCustomVideoSettings)
+		if not ok then
+			log("Revert hook error: " .. tostring(err))
+		end
+	end)
+
+	revertHookRegistered = true
+	return true
+end
+
 ---@return boolean
 local function ensureHooksRegistered()
 	ensureLangHookRegistered()
+	ensureRevertHookRegistered()
 
 	if hooksRegistered then
 		return true
