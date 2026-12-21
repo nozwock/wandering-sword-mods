@@ -1,5 +1,8 @@
 local MOD_NAME = "ToyBox"
 
+-- TODO: Consider adding a mod menu UI via https://github.com/mattdavida/ue4ss-ModMenu
+
+---@param ... any
 local function log(...)
 	local parts = table.pack(...)
 	for i = 1, parts.n do
@@ -8,6 +11,7 @@ local function log(...)
 	print(string.format("[%s] %s\n", MOD_NAME, table.concat(parts, " ")))
 end
 
+---@type ToyBoxConfig
 local Config = require("config")
 log("Initializing...")
 

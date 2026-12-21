@@ -42,6 +42,10 @@ local DEPARTURE_BTN_GAMEPAD_FUNC =
 local DEPARTURE_VISUAL_SHOW_FUNC =
 	"/Game/JH/JHNeoUI/Modules/NGP_Departure/BPMV_NGP_Departure.BPMV_NGP_Departure_C:EVT_VisualShow"
 
+---@param classPath string
+---@param propName string
+---@param offset integer
+---@return boolean, string?
 local function registerCustomIntProp(classPath, propName, offset)
 	local ok, err = pcall(function()
 		RegisterCustomProperty({
@@ -54,9 +58,16 @@ local function registerCustomIntProp(classPath, propName, offset)
 	return ok, err
 end
 
+---@param funcPath string
+---@param preFn fun(...: RemoteUnrealParam): any
+---@param postFn (fun(...: RemoteUnrealParam): any)?
+---@param log ToyBoxLog
+---@return boolean
 local function safeRegisterHook(funcPath, preFn, postFn, log)
 	local ok, err = pcall(function()
 		if postFn then
+			-- ue4ss/Mods/shared/Types.lua omits RegisterHook's optional 3rd post-hook parameter.
+			---@diagnostic disable-next-line: redundant-parameter
 			RegisterHook(funcPath, preFn, postFn)
 		else
 			RegisterHook(funcPath, preFn)
@@ -68,6 +79,9 @@ local function safeRegisterHook(funcPath, preFn, postFn, log)
 	return ok
 end
 
+---@param group integer
+---@param config ToyBoxConfig
+---@return boolean
 local function isButtonVisibleForGroup(group, config)
 	if group == GROUP_INHERITANCE then
 		return config.multiLegacy == true
@@ -75,6 +89,9 @@ local function isButtonVisibleForGroup(group, config)
 	return group >= GROUP_DIFFICULTY and group <= GROUP_SKIN
 end
 
+---@param group integer
+---@param config ToyBoxConfig
+---@return boolean
 local function isButtonAllowedForGroup(group, config)
 	if group == GROUP_DIFFICULTY then
 		return false
@@ -85,7 +102,12 @@ local function isButtonAllowedForGroup(group, config)
 	return group >= GROUP_PROPERTY and group <= GROUP_SKIN
 end
 
+---@param vm ToyBox_DepartureVM
+---@param group integer
+---@param config ToyBoxConfig
+---@return integer
 local function selectAllQuantityItems(vm, group, config)
+	---@type UJHNeoUINGP_DepartureItem[]?
 	local items = FindAllOf("JHNeoUINGP_DepartureItem")
 	if not items then
 		return 0
@@ -103,13 +125,17 @@ local function selectAllQuantityItems(vm, group, config)
 			local data = item.InternalDataObj
 			if data and data:IsValid() then
 				local okType, itemType, itemKey = pcall(function()
-					return data:GetValueSafe_Int32("item_type"), data:GetValueSafe_String("item_key"):ToString()
+					local t = data:GetValueSafe_Int32("item_type" --[[@as FString]]) --[[@as int32]]
+					local k = data:GetValueSafe_String("item_key" --[[@as FString]]) --[[@as FString]]
+					return t, k:ToString()
 				end)
 				if okType and itemType == group and itemKey and not seenKeys[itemKey] then
 					seenKeys[itemKey] = true
 					for _ = 1, MAX_UPGRADES_PER_ITEM do
 						local okState, isMax, prevVal = pcall(function()
-							return data:GetValueSafe_Bool("is_max"), data:GetValueSafe_Text("item_value"):ToString()
+							local m = data:GetValueSafe_Bool("is_max" --[[@as FString]]) --[[@as boolean]]
+							local v = data:GetValueSafe_Text("item_value" --[[@as FString]]) --[[@as FText]]
+							return m, v:ToString()
 						end)
 						if not okState or isMax then
 							break
@@ -118,7 +144,8 @@ local function selectAllQuantityItems(vm, group, config)
 						vm:HandleItemPlus(data)
 
 						local okAfter, newVal = pcall(function()
-							return data:GetValueSafe_Text("item_value"):ToString()
+							local v = data:GetValueSafe_Text("item_value" --[[@as FString]]) --[[@as FText]]
+							return v:ToString()
 						end)
 						if not okAfter or newVal == prevVal then
 							if not config.zeroInheritanceCosts then
@@ -136,6 +163,11 @@ local function selectAllQuantityItems(vm, group, config)
 	return upgrades
 end
 
+---@param vm ToyBox_DepartureVM
+---@param group integer
+---@param config ToyBoxConfig
+---@param seenUuids table<int32, boolean>
+---@return integer, boolean
 local function selectVisibleSkillsOrBooks(vm, group, config, seenUuids)
 	local rootData = vm.RootData
 	if not rootData or not rootData:IsValid() then
@@ -147,28 +179,28 @@ local function selectVisibleSkillsOrBooks(vm, group, config, seenUuids)
 	local stopForPoints = false
 
 	for i = 0, MAX_SKILL_SCAN - 1 do
-		local cell = rootData:NewObjectByKey(prefix .. i)
+		local cell = rootData:NewObjectByKey((prefix .. i) --[[@as FString]]) --[[@as UAnyTypeStaticPointer?]]
 		if not cell or not cell:IsValid() then
 			break
 		end
 		local okExists, hasUuid = pcall(function()
-			return cell:ContainsKey("uuid")
+			return cell:ContainsKey("uuid" --[[@as FString]]) --[[@as boolean]]
 		end)
 		if not okExists or not hasUuid then
 			break
 		end
 
 		local okUuid, uuid = pcall(function()
-			return cell:GetValueSafe_Int32("uuid")
+			return cell:GetValueSafe_Int32("uuid" --[[@as FString]]) --[[@as int32]]
 		end)
 		if okUuid and seenUuids[uuid] then
 			goto continue
 		end
 
 		local okFlags, isLocked, isSelected, isHidden = pcall(function()
-			return cell:GetValueSafe_Bool("is_locked"),
-				cell:GetValueSafe_Bool("is_selected"),
-				cell:GetValueSafe_Bool("is_hidden")
+			return cell:GetValueSafe_Bool("is_locked" --[[@as FString]]), --[[@as boolean]]
+				cell:GetValueSafe_Bool("is_selected" --[[@as FString]]), --[[@as boolean]]
+				cell:GetValueSafe_Bool("is_hidden" --[[@as FString]]) --[[@as boolean]]
 		end)
 
 		if okFlags and not isLocked and not isSelected and not isHidden then
@@ -179,7 +211,7 @@ local function selectVisibleSkillsOrBooks(vm, group, config, seenUuids)
 			vm:HandleSkillItemClick(cell)
 
 			local okNow, nowSelected = pcall(function()
-				return cell:GetValueSafe_Bool("is_selected")
+				return cell:GetValueSafe_Bool("is_selected" --[[@as FString]]) --[[@as boolean]]
 			end)
 			if okNow and nowSelected then
 				selected = selected + 1
@@ -196,6 +228,10 @@ local function selectVisibleSkillsOrBooks(vm, group, config, seenUuids)
 	return selected, stopForPoints
 end
 
+---@param vm ToyBox_DepartureVM
+---@param group integer
+---@param config ToyBoxConfig
+---@return integer
 local function selectAllSkillsOrBooks(vm, group, config)
 	local filterProp = (group == GROUP_SKILL) and "ToyBox_SkillFilter" or "ToyBox_SkillBookFilter"
 	local function advanceFilter()
@@ -251,6 +287,9 @@ local function selectAllSkillsOrBooks(vm, group, config)
 	return totalSelected
 end
 
+---@param vm ToyBox_DepartureVM
+---@param config ToyBoxConfig
+---@return integer
 local function selectAllLegacies(vm, config)
 	if not config.multiLegacy then
 		return 0
@@ -262,15 +301,16 @@ local function selectAllLegacies(vm, config)
 
 	local selected = 0
 	for i = 0, INHERITANCE_CELL_COUNT - 1 do
-		local cell = rootData:NewObjectByKey("iht" .. i)
+		local cell = rootData:NewObjectByKey(("iht" .. i) --[[@as FString]]) --[[@as UAnyTypeStaticPointer?]]
 		if cell and cell:IsValid() then
 			local okFlags, isLocked, isSelected = pcall(function()
-				return cell:GetValueSafe_Bool("is_locked"), cell:GetValueSafe_Bool("is_selected")
+				return cell:GetValueSafe_Bool("is_locked" --[[@as FString]]), --[[@as boolean]]
+					cell:GetValueSafe_Bool("is_selected" --[[@as FString]]) --[[@as boolean]]
 			end)
 			if okFlags and not isLocked and not isSelected then
 				vm:HandleInheritanceItemClick(cell)
 				local okNow, nowSelected = pcall(function()
-					return cell:GetValueSafe_Bool("is_selected")
+					return cell:GetValueSafe_Bool("is_selected" --[[@as FString]]) --[[@as boolean]]
 				end)
 				if okNow and nowSelected then
 					selected = selected + 1
@@ -284,6 +324,9 @@ local function selectAllLegacies(vm, config)
 	return selected
 end
 
+---@param vm ToyBox_DepartureVM
+---@param config ToyBoxConfig
+---@return integer
 local function selectAllSkins(vm, config)
 	local rootData = vm.RootData
 	if not rootData or not rootData:IsValid() then
@@ -292,27 +335,27 @@ local function selectAllSkins(vm, config)
 
 	local selected = 0
 	for i = 0, MAX_SKIN_SCAN - 1 do
-		local cell = rootData:NewObjectByKey("skin" .. i)
+		local cell = rootData:NewObjectByKey(("skin" .. i) --[[@as FString]]) --[[@as UAnyTypeStaticPointer?]]
 		if not cell or not cell:IsValid() then
 			break
 		end
 		local okExists, hasSkinId = pcall(function()
-			return cell:ContainsKey("skin_id")
+			return cell:ContainsKey("skin_id" --[[@as FString]]) --[[@as boolean]]
 		end)
 		if not okExists or not hasSkinId then
 			break
 		end
 
 		local okFlags, isLocked, isVisible, isSelected = pcall(function()
-			return cell:GetValueSafe_Bool("is_locked"),
-				cell:GetValueSafe_Bool("is_visible"),
-				cell:GetValueSafe_Bool("is_selected")
+			return cell:GetValueSafe_Bool("is_locked" --[[@as FString]]), --[[@as boolean]]
+				cell:GetValueSafe_Bool("is_visible" --[[@as FString]]), --[[@as boolean]]
+				cell:GetValueSafe_Bool("is_selected" --[[@as FString]]) --[[@as boolean]]
 		end)
 
 		if okFlags and isVisible and not isLocked and not isSelected then
 			vm:HandleSkinItemClick(cell)
 			local okNow, nowSelected = pcall(function()
-				return cell:GetValueSafe_Bool("is_selected")
+				return cell:GetValueSafe_Bool("is_selected" --[[@as FString]]) --[[@as boolean]]
 			end)
 			if okNow and nowSelected then
 				selected = selected + 1
@@ -325,8 +368,11 @@ local function selectAllSkins(vm, config)
 	return selected
 end
 
+---@param group integer
+---@param config ToyBoxConfig
+---@param log ToyBoxLog
 local function selectAllForGroup(group, config, log)
-	local vm = FindFirstOf("JHNeoUINGP_DepartureVM")
+	local vm = FindFirstOf("JHNeoUINGP_DepartureVM") --[[@as ToyBox_DepartureVM]]
 	if not vm or not vm:IsValid() then
 		log("Warning: JHNeoUINGP_DepartureVM unavailable for Select All.")
 		return
@@ -346,6 +392,11 @@ local function selectAllForGroup(group, config, log)
 	log("Select All applied to group", group, "- actions:", count)
 end
 
+---@param btn UBTN_NGP_DepartureMain_C?
+---@param group integer
+---@param config ToyBoxConfig
+---@param log ToyBoxLog
+---@return boolean
 local function updateSelectAllVisibility(btn, group, config, log)
 	if not btn or not btn:IsValid() then
 		return false
@@ -361,6 +412,8 @@ local function updateSelectAllVisibility(btn, group, config, log)
 	return visible
 end
 
+---@param view ToyBox_DepartureView?
+---@return integer
 local function getActiveGroup(view)
 	if not view or not view:IsValid() then
 		return GROUP_DIFFICULTY
@@ -384,17 +437,22 @@ local function getActiveGroup(view)
 	return GROUP_DIFFICULTY
 end
 
+---@param log ToyBoxLog
+---@param config ToyBoxConfig
 function M.enable(log, config)
 	-- Expose unreflected C++ fields as custom properties for Lua access.
 	registerCustomIntProp("/Script/JH.JHNeoUINGP_DepartureView", "ToyBox_CurrentGroup", 0x3b0)
 	registerCustomIntProp("/Script/JH.JHNeoUINGP_DepartureVM", "ToyBox_SkillFilter", 0x180)
 	registerCustomIntProp("/Script/JH.JHNeoUINGP_DepartureVM", "ToyBox_SkillBookFilter", 0x184)
 
+	---@type UBTN_NGP_DepartureMain_C?
 	local selectAllBtn = nil
 	local hookedViewFuncs = false
 	local hookedBtnFuncs = false
 	local isSelecting = false
+	---@type integer?
 	local watcherHandle = nil
+	---@type integer?
 	local lastGroup = nil
 
 	local function stopTabWatcher()
@@ -406,6 +464,8 @@ function M.enable(log, config)
 		end
 	end
 
+	---@param view ToyBox_DepartureView?
+	---@param group integer?
 	local function applyGroupVisibility(view, group)
 		if not selectAllBtn or not selectAllBtn:IsValid() then
 			return
@@ -424,7 +484,7 @@ function M.enable(log, config)
 			return
 		end
 		watcherHandle = LoopInGameThreadWithDelay(100, function()
-			local view = FindFirstOf("BPMV_NGP_Departure_C")
+			local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
 			if not view or not view:IsValid() or not selectAllBtn or not selectAllBtn:IsValid() then
 				stopTabWatcher()
 				return
@@ -433,6 +493,7 @@ function M.enable(log, config)
 		end)
 	end
 
+	---@param context RemoteUnrealParam<UBTN_NGP_DepartureMain_C>
 	local function onSelectAllClicked(context)
 		if isSelecting or not selectAllBtn or not selectAllBtn:IsValid() then
 			return
@@ -442,7 +503,7 @@ function M.enable(log, config)
 			return
 		end
 
-		local view = FindFirstOf("JHNeoUINGP_DepartureView")
+		local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as ToyBox_DepartureView]]
 		local group = getActiveGroup(view)
 		if not isButtonAllowedForGroup(group, config) then
 			return
@@ -470,7 +531,7 @@ function M.enable(log, config)
 	end
 
 	local function ensureSelectAllButton()
-		local view = FindFirstOf("BPMV_NGP_Departure_C")
+		local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
 		if not view or not view:IsValid() then
 			return
 		end
@@ -493,27 +554,27 @@ function M.enable(log, config)
 			return
 		end
 
-		local parentCanvas = btnRevert:GetParent()
+		local parentCanvas = btnRevert:GetParent() --[[@as UCanvasPanel?]]
 		if not parentCanvas or not parentCanvas:IsValid() then
 			return
 		end
 
-		local btnClass = StaticFindObject(DEPARTURE_MAIN_BTN_CLASS_PATH)
+		local btnClass = StaticFindObject(DEPARTURE_MAIN_BTN_CLASS_PATH) --[[@as TSubclassOf<UUserWidget>]]
 		if not btnClass or not btnClass:IsValid() then
 			log("Warning: could not find BTN_NGP_DepartureMain_C class.")
 			return
 		end
 
 		local ok, err = pcall(function()
-			local wbl = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+			local wbl = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") --[[@as UWidgetBlueprintLibrary]]
 			if not wbl or not wbl:IsValid() then
 				error("WidgetBlueprintLibrary CDO not found")
 			end
-			local pc = view:GetOwningPlayer()
+			local pc = view:GetOwningPlayer() --[[@as APlayerController?]]
 			if not pc or not pc:IsValid() then
 				pc = UEHelpers.GetPlayerController()
 			end
-			local btn = wbl:Create(view, btnClass, pc)
+			local btn = wbl:Create(view, btnClass, pc) --[[@as UBTN_NGP_DepartureMain_C]]
 			if not btn or not btn:IsValid() then
 				error("WidgetBlueprintLibrary:Create returned invalid button")
 			end
@@ -522,18 +583,22 @@ function M.enable(log, config)
 			btn.TXT_Title = label
 			btn:UpdateTitle(label)
 
-			local slot = parentCanvas:AddChildToCanvas(btn)
-			local revertSlot = btnRevert.Slot
+			local slot = parentCanvas:AddChildToCanvas(btn) --[[@as UCanvasPanelSlot?]]
+			local revertSlot = btnRevert.Slot --[[@as UCanvasPanelSlot?]]
 			local group = getActiveGroup(view)
 			if slot and slot:IsValid() and revertSlot and revertSlot:IsValid() then
 				slot:SetAutoSize(false)
-				slot:SetAnchors(revertSlot:GetAnchors())
-				slot:SetAlignment(revertSlot:GetAlignment())
-				local pos = revertSlot:GetPosition()
-				local size = revertSlot:GetSize()
+				slot:SetAnchors(revertSlot:GetAnchors() --[[@as FAnchors]])
+				slot:SetAlignment(revertSlot:GetAlignment() --[[@as FVector2D]])
+				local pos = revertSlot:GetPosition() --[[@as FVector2D]]
+				local size = revertSlot:GetSize() --[[@as FVector2D]]
 				slot:SetSize({ X = size.X, Y = size.Y })
 				slot:SetPosition({ X = pos.X - size.X - BTN_GAP_PX, Y = pos.Y })
-				slot:SetZOrder(revertSlot:GetZOrder() + 1)
+				slot:SetZOrder(
+					(
+						revertSlot:GetZOrder() --[[@as int32]]
+					) + 1
+				)
 				log(
 					string.format(
 						"Added Select All button at (%.0f, %.0f) size (%.0f, %.0f), revert at (%.0f, %.0f), group=%d.",
@@ -604,10 +669,11 @@ function M.enable(log, config)
 		end)
 	end, log)
 
+	---@param group integer?
 	local function onGroupSwitched(group)
 		ExecuteInGameThread(function()
 			if selectAllBtn and selectAllBtn:IsValid() then
-				local view = FindFirstOf("BPMV_NGP_Departure_C")
+				local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
 				applyGroupVisibility(view, group)
 			else
 				ensureSelectAllButton()
@@ -616,10 +682,11 @@ function M.enable(log, config)
 	end
 
 	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureBtn:HandleMainBtn", function() end, function(contextParam)
+		---@type integer?
 		local group = nil
 		if contextParam then
 			local ok, val = pcall(function()
-				local btn = contextParam:get()
+				local btn = contextParam:get() --[[@as UJHNeoUINGP_DepartureBtn?]]
 				if btn and btn:IsValid() then
 					return btn.BtnIndex
 				end
@@ -635,7 +702,9 @@ function M.enable(log, config)
 	safeRegisterHook(
 		"/Script/JH.JHNeoUINGP_DepartureView:HandleNaviBtnClick",
 		function() end,
+		---@param btnIndexParam RemoteUnrealParam<int32>
 		function(_, btnIndexParam)
+			---@type integer?
 			local group = nil
 			if btnIndexParam then
 				local ok, val = pcall(function()

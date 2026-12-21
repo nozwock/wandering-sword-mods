@@ -1,3 +1,4 @@
+---@type ToyBoxConfig
 return {
 	-- When true, all New Game / NG+ inheritance options cost 0 points while the
 	-- inheritance screen is active, so you can select anything regardless of cost.

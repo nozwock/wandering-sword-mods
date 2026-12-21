@@ -1,0 +1,22 @@
+---@meta
+
+---@class ToyBoxConfig
+---@field zeroInheritanceCosts boolean
+---@field multiLegacy boolean
+---@field selectAllInherit boolean
+
+---@alias ToyBoxLog fun(...: any)
+
+---UDomainUtil_NGP with ToyBox custom properties exposing unreflected IData fields.
+---@class ToyBox_DomainUtil_NGP : UDomainUtil_NGP
+---@field ToyBox_SelectedInheritId int32 IData.SelectedInheritId (0x68)
+---@field ToyBox_RemainingPoints int32 IData.RemainingPoints (0x88)
+
+---UBPMV_NGP_Departure_C with ToyBox custom property for active group.
+---@class ToyBox_DepartureView : UBPMV_NGP_Departure_C
+---@field ToyBox_CurrentGroup int32 Active group index (0x3b0)
+
+---UJHNeoUINGP_DepartureVM with ToyBox custom properties exposing active skill filters.
+---@class ToyBox_DepartureVM : UJHNeoUINGP_DepartureVM
+---@field ToyBox_SkillFilter int32 Skill subcategory filter index (0x180)
+---@field ToyBox_SkillBookFilter int32 SkillBook subcategory filter index (0x184)

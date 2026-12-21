@@ -4,6 +4,8 @@ local M = {}
 -- cached Skin/Cloth cost passes the native check without integer overflow.
 local TEMP_SKIN_POINTS = 10000000
 
+---@param rowName string|FName
+---@return string
 local function getRowKey(rowName)
 	if type(rowName) == "string" then
 		return rowName
@@ -11,6 +13,10 @@ local function getRowKey(rowName)
 	return rowName:ToString()
 end
 
+---@param mapObj TMap<FName, FJHNeoUINGP_InheritanceDataConfigItem>?
+---@param savedMap table<string, table<integer, int32>>
+---@param log ToyBoxLog
+---@return integer
 local function zeroItemMap(mapObj, savedMap, log)
 	if not mapObj then
 		return 0
@@ -18,7 +24,10 @@ local function zeroItemMap(mapObj, savedMap, log)
 	local count = 0
 	local ok, err = pcall(function()
 		mapObj:ForEach(function(keyParam, valParam)
-			local key = keyParam:get():ToString()
+			---@type FName
+			local keyObj = keyParam:get()
+			local key = keyObj:ToString()
+			---@type FJHNeoUINGP_InheritanceDataConfigItem
 			local item = valParam:get()
 			if not savedMap[key] then
 				savedMap[key] = {}
@@ -26,6 +35,7 @@ local function zeroItemMap(mapObj, savedMap, log)
 			local costArr = item.CostArray
 			if costArr then
 				costArr:ForEach(function(idx, costParam)
+					---@type FJHNeoUINGP_InheritanceDataConfigItemCost
 					local costStruct = costParam:get()
 					if savedMap[key][idx] == nil then
 						savedMap[key][idx] = costStruct.Cost
@@ -42,6 +52,10 @@ local function zeroItemMap(mapObj, savedMap, log)
 	return count
 end
 
+---@param arrObj TArray<int32>?
+---@param savedArr table<integer, int32>
+---@param log ToyBoxLog
+---@return integer
 local function zeroIntArray(arrObj, savedArr, log)
 	if not arrObj then
 		return 0
@@ -62,6 +76,7 @@ local function zeroIntArray(arrObj, savedArr, log)
 	return count
 end
 
+---@param tb UNeoUITextBlockBase?
 local function zeroTextBlock(tb)
 	if tb and tb:IsValid() then
 		pcall(function()
@@ -71,6 +86,7 @@ local function zeroTextBlock(tb)
 end
 
 local function zeroSkinItemCostTexts()
+	---@type UJHNeoUINGP_SkinItem[]?
 	local items = FindAllOf("JHNeoUINGP_SkinItem")
 	if not items then
 		return
@@ -83,6 +99,7 @@ local function zeroSkinItemCostTexts()
 end
 
 local function zeroDepartureItemCostTexts()
+	---@type UJHNeoUINGP_DepartureItem[]?
 	local items = FindAllOf("JHNeoUINGP_DepartureItem")
 	if not items then
 		return
@@ -92,7 +109,6 @@ local function zeroDepartureItemCostTexts()
 			local veCost = item.VE_Cost
 			if veCost and veCost:IsValid() then
 				zeroTextBlock(veCost.TXT_Cost)
-				zeroTextBlock(veCost.TXT_Cost_Minus)
 			end
 		end
 	end
@@ -103,6 +119,7 @@ local function zeroDisplayedCostTexts()
 	zeroDepartureItemCostTexts()
 end
 
+---@param delayMs integer?
 local function scheduleZeroDisplayedCosts(delayMs)
 	if delayMs and delayMs > 0 then
 		ExecuteWithDelay(delayMs, function()
@@ -117,9 +134,16 @@ local function scheduleZeroDisplayedCosts(delayMs)
 	end
 end
 
+---@param funcPath string
+---@param preFn fun(...: RemoteUnrealParam): any
+---@param postFn (fun(...: RemoteUnrealParam): any)?
+---@param log ToyBoxLog
+---@return boolean
 local function safeRegisterHook(funcPath, preFn, postFn, log)
 	local ok, err = pcall(function()
 		if postFn then
+			-- ue4ss/Mods/shared/Types.lua omits RegisterHook's optional 3rd post-hook parameter.
+			---@diagnostic disable-next-line: redundant-parameter
 			RegisterHook(funcPath, preFn, postFn)
 		else
 			RegisterHook(funcPath, preFn)
@@ -131,6 +155,7 @@ local function safeRegisterHook(funcPath, preFn, postFn, log)
 	return ok
 end
 
+---@param log ToyBoxLog
 function M.enable(log)
 	-- Expose UDomainUtil_NGP's unreflected field IData.RemainingPoints (0x68 + 0x20 = 0x88)
 	-- as a custom property so Lua can read/write it during HandleSkinItemClick (Skins/Cloths
@@ -154,14 +179,19 @@ function M.enable(log)
 
 	-- Snapshots keyed by stable object full name / item key / index / row name
 	-- so we never retain RemoteUnrealParam userdata across calls.
+	---@type table<string, { items: table<string, table<integer, int32>>, intermediateItems: table<string, table<integer, int32>>, skillCost: table<integer, int32>, skillBookCost: table<integer, int32> }>
 	local savedMetadataCosts = {}
+	---@type table<string, int32>
 	local savedInheritPoints = {}
+	---@type table<string, float>
 	local savedSkinPoints = {}
+	---@type { points: int32, totalText: string? }?
 	local skinClickState = nil
 	local visualShowHooked = false
 
+	---@return integer
 	local function applySkinTableCosts()
-		local skinMgr = FindFirstOf("SkinResManager")
+		local skinMgr = FindFirstOf("SkinResManager") --[[@as USkinResManager]]
 		if not skinMgr or not skinMgr:IsValid() then
 			return 0
 		end
@@ -173,6 +203,8 @@ function M.enable(log)
 
 		local count = 0
 		local ok, err = pcall(function()
+			---@param rowName string
+			---@param rowData FSkinResTypes
 			dt:ForEachRow(function(rowName, rowData)
 				local key = getRowKey(rowName)
 				if savedSkinPoints[key] == nil then
@@ -189,6 +221,7 @@ function M.enable(log)
 		return count
 	end
 
+	---@param logSummary boolean
 	local function applyZeroCosts(logSummary)
 		local metaCount = 0
 		local itemsCount = 0
@@ -198,6 +231,7 @@ function M.enable(log)
 		local inheritCount = 0
 		local skinCount = applySkinTableCosts()
 
+		---@type UJHNeoUIMetadataConfig[]?
 		local metas = FindAllOf("JHNeoUIMetadataConfig")
 		if metas then
 			for _, meta in ipairs(metas) do
@@ -227,11 +261,13 @@ function M.enable(log)
 			end
 		end
 
-		local inheritMgr = FindFirstOf("InheritResManager")
+		local inheritMgr = FindFirstOf("InheritResManager") --[[@as UInheritResManager]]
 		if inheritMgr and inheritMgr:IsValid() then
 			local dt = inheritMgr.InheritResourceTable
 			if dt and dt:IsValid() then
 				local ok, err = pcall(function()
+					---@param rowName string
+					---@param rowData FInheritInfoSetting
 					dt:ForEachRow(function(rowName, rowData)
 						local key = getRowKey(rowName)
 						if savedInheritPoints[key] == nil then
@@ -341,7 +377,7 @@ function M.enable(log)
 			return
 		end
 
-		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
 		if not ngpUtil or not ngpUtil:IsValid() then
 			return
 		end
@@ -353,13 +389,15 @@ function M.enable(log)
 			return
 		end
 
+		---@type string?
 		local totalText = nil
-		local view = FindFirstOf("JHNeoUINGP_DepartureView")
+		local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
 		if view and view:IsValid() then
 			local txtTotal = view.TXT_TotalPoint
 			if txtTotal and txtTotal:IsValid() then
 				local okTxt, txt = pcall(function()
-					return txtTotal:GetText():ToString()
+					local textVal = txtTotal:GetText() --[[@as FText]]
+					return textVal:ToString()
 				end)
 				if okTxt then
 					totalText = txt
@@ -382,7 +420,7 @@ function M.enable(log)
 			local saved = skinClickState
 			skinClickState = nil
 
-			local ngpUtil = FindFirstOf("DomainUtil_NGP")
+			local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
 			if ngpUtil and ngpUtil:IsValid() then
 				pcall(function()
 					ngpUtil.ToyBox_RemainingPoints = saved.points
@@ -390,7 +428,7 @@ function M.enable(log)
 			end
 
 			if saved.totalText ~= nil then
-				local view = FindFirstOf("JHNeoUINGP_DepartureView")
+				local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
 				if view and view:IsValid() then
 					local txtTotal = view.TXT_TotalPoint
 					if txtTotal and txtTotal:IsValid() then

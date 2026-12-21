@@ -7,6 +7,10 @@ local INHERITANCE_CELL_COUNT = 8
 -- EItemRandPoolType::Fusion (matches native ApplyDepartureResult).
 local ITEM_RAND_POOL_FUSION = 2
 
+---@param classPath string
+---@param propName string
+---@param offset integer
+---@return boolean, string?
 local function registerCustomIntProp(classPath, propName, offset)
 	local ok, err = pcall(function()
 		RegisterCustomProperty({
@@ -19,9 +23,16 @@ local function registerCustomIntProp(classPath, propName, offset)
 	return ok, err
 end
 
+---@param funcPath string
+---@param preFn fun(...: RemoteUnrealParam): any
+---@param postFn (fun(...: RemoteUnrealParam): any)?
+---@param log ToyBoxLog
+---@return boolean
 local function safeRegisterHook(funcPath, preFn, postFn, log)
 	local ok, err = pcall(function()
 		if postFn then
+			-- ue4ss/Mods/shared/Types.lua omits RegisterHook's optional 3rd post-hook parameter.
+			---@diagnostic disable-next-line: redundant-parameter
 			RegisterHook(funcPath, preFn, postFn)
 		else
 			RegisterHook(funcPath, preFn)
@@ -33,6 +44,8 @@ local function safeRegisterHook(funcPath, preFn, postFn, log)
 	return ok
 end
 
+---@param selectedIds table<int32, boolean>
+---@return int32
 local function getFirstSelectedId(selectedIds)
 	for id, selected in pairs(selectedIds) do
 		if selected then
@@ -42,6 +55,9 @@ local function getFirstSelectedId(selectedIds)
 	return -1
 end
 
+---@param vm UJHNeoUINGP_DepartureVM?
+---@param selectedIds table<int32, boolean>
+---@param log ToyBoxLog
 local function syncInheritanceCells(vm, selectedIds, log)
 	if not vm or not vm:IsValid() then
 		return
@@ -52,10 +68,11 @@ local function syncInheritanceCells(vm, selectedIds, log)
 			return
 		end
 		for i = 0, INHERITANCE_CELL_COUNT - 1 do
-			local cell = rootData:NewObjectByKey("iht" .. i)
+			local key = "iht" .. i --[[@as FString]]
+			local cell = rootData:NewObjectByKey(key) --[[@as UAnyTypeStaticPointer?]]
 			if cell and cell:IsValid() then
-				local id = cell:GetValueSafe_Int32("item_id")
-				cell:SetValueSafe_Bool("is_selected", selectedIds[id] == true)
+				local id = cell:GetValueSafe_Int32("item_id" --[[@as FString]]) --[[@as int32]]
+				cell:SetValueSafe_Bool("is_selected" --[[@as FString]], selectedIds[id] == true)
 			end
 		end
 		vm:CommitDataModification()
@@ -65,8 +82,10 @@ local function syncInheritanceCells(vm, selectedIds, log)
 	end
 end
 
+---@param legacyId int32
+---@return FInheritInfoSetting?
 local function getInheritRow(legacyId)
-	local inheritMgr = FindFirstOf("InheritResManager")
+	local inheritMgr = FindFirstOf("InheritResManager") --[[@as UInheritResManager]]
 	if not inheritMgr or not inheritMgr:IsValid() then
 		return nil
 	end
@@ -75,6 +94,7 @@ local function getInheritRow(legacyId)
 		return nil
 	end
 	local ok, row = pcall(function()
+		---@type FInheritInfoSetting?
 		return dt:FindRow(tostring(legacyId))
 	end)
 	if ok then
@@ -83,6 +103,8 @@ local function getInheritRow(legacyId)
 	return nil
 end
 
+---@param legacyId int32
+---@param log ToyBoxLog
 local function grantLegacyRewards(legacyId, log)
 	local row = getInheritRow(legacyId)
 	if not row then
@@ -90,10 +112,11 @@ local function grantLegacyRewards(legacyId, log)
 		return
 	end
 
-	local itemMgr = FindFirstOf("ItemManager")
+	local itemMgr = FindFirstOf("ItemManager") --[[@as UItemManager]]
 	if itemMgr and itemMgr:IsValid() then
 		local ok, err = pcall(function()
 			row.ItemList:ForEach(function(_, entryParam)
+				---@type FTableTwoParamentSettingDefine
 				local entry = entryParam:get()
 				local count = math.max(1, math.floor(entry.Value))
 				itemMgr:AddItem(entry.ID, count, ITEM_RAND_POOL_FUSION, false)
@@ -106,10 +129,11 @@ local function grantLegacyRewards(legacyId, log)
 		log("Warning: ItemManager unavailable when granting legacy ID", legacyId)
 	end
 
-	local skillFuncLib = StaticFindObject("/Script/JH.Default__SkillFuncLib")
+	local skillFuncLib = StaticFindObject("/Script/JH.Default__SkillFuncLib") --[[@as USkillFuncLib]]
 	if skillFuncLib and skillFuncLib:IsValid() then
 		local ok, err = pcall(function()
 			row.SkillList:ForEach(function(_, entryParam)
+				---@type FTableTwoParamentSettingDefine
 				local entry = entryParam:get()
 				skillFuncLib:AddSkillToTeam(0, entry.ID, 1, false)
 			end)
@@ -122,6 +146,9 @@ local function grantLegacyRewards(legacyId, log)
 	end
 end
 
+---@param selectedIds table<int32, boolean>
+---@param excludeId int32
+---@return int32[]
 local function getSelectedIdsList(selectedIds, excludeId)
 	local ids = {}
 	for id, selected in pairs(selectedIds) do
@@ -133,6 +160,7 @@ local function getSelectedIdsList(selectedIds, excludeId)
 	return ids
 end
 
+---@param log ToyBoxLog
 function M.enable(log)
 	-- Expose unreflected C++ fields as custom properties for Lua access:
 	-- - UDomainUtil_NGP::IData.SelectedInheritId (0x68)
@@ -153,9 +181,12 @@ function M.enable(log)
 		log("Warning: failed to register ToyBox_CurrentGroup property:", errGroup)
 	end
 
+	---@type table<int32, boolean>
 	local selectedLegacyIds = {}
+	---@type { itemId: int32, wasSelected: boolean, prevNativeId: int32 }?
 	local clickState = nil
 	local revertLegacy = false
+	---@type int32[]?
 	local pendingDepartureIds = nil
 
 	safeRegisterHook("/Script/JH.DomainUtil_NGP:OpenNGPModule", function()
@@ -165,17 +196,20 @@ function M.enable(log)
 	end, nil, log)
 
 	-- Turn the Legacy radio selection into independent toggles.
-	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick", function(context, cellDataParam)
+	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick", function(_, cellDataParam)
 		clickState = nil
 
-		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
+		---@type UAnyTypeStaticPointer?
 		local cellData = cellDataParam and cellDataParam:get()
 		if not ngpUtil or not ngpUtil:IsValid() or not cellData or not cellData:IsValid() then
 			return
 		end
 
 		local ok, itemId, isLocked = pcall(function()
-			return cellData:GetValueSafe_Int32("item_id"), cellData:GetValueSafe_Bool("is_locked")
+			local id = cellData:GetValueSafe_Int32("item_id" --[[@as FString]]) --[[@as int32]]
+			local locked = cellData:GetValueSafe_Bool("is_locked" --[[@as FString]]) --[[@as boolean]]
+			return id, locked
 		end)
 		if not ok or isLocked then
 			return
@@ -193,11 +227,11 @@ function M.enable(log)
 		pcall(function()
 			if wasSelected then
 				-- Force native unselect branch for this exact legacy so its cost refunds cleanly.
-				cellData:SetValueSafe_Bool("is_selected", true)
+				cellData:SetValueSafe_Bool("is_selected" --[[@as FString]], true)
 				ngpUtil.ToyBox_SelectedInheritId = itemId
 			else
 				-- Force native select branch with no previous legacy so it doesn't refund others.
-				cellData:SetValueSafe_Bool("is_selected", false)
+				cellData:SetValueSafe_Bool("is_selected" --[[@as FString]], false)
 				ngpUtil.ToyBox_SelectedInheritId = -1
 			end
 		end)
@@ -208,7 +242,7 @@ function M.enable(log)
 		local state = clickState
 		clickState = nil
 
-		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
 		if ngpUtil and ngpUtil:IsValid() then
 			local afterNativeId = ngpUtil.ToyBox_SelectedInheritId
 
@@ -232,6 +266,7 @@ function M.enable(log)
 			end
 		end
 
+		---@type UJHNeoUINGP_DepartureVM?
 		local vm = context and context:get()
 		syncInheritanceCells(vm, selectedLegacyIds, log)
 	end, log)
@@ -243,7 +278,7 @@ function M.enable(log)
 			return
 		end
 
-		local view = FindFirstOf("JHNeoUINGP_DepartureView")
+		local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as ToyBox_DepartureView]]
 		if not view or not view:IsValid() then
 			return
 		end
@@ -255,7 +290,7 @@ function M.enable(log)
 		end
 
 		revertLegacy = true
-		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
 		if not ngpUtil or not ngpUtil:IsValid() then
 			return
 		end
@@ -276,6 +311,7 @@ function M.enable(log)
 			end)
 		end
 	end, function(context)
+		---@type UJHNeoUINGP_DepartureVM?
 		local vm = context and context:get()
 		if revertLegacy then
 			revertLegacy = false
@@ -297,6 +333,7 @@ function M.enable(log)
 		"/Script/JH.JHNeoUINGP_DepartureVM:HandleFilterBtnMinus_SkillBook",
 	}
 
+	---@param context RemoteUnrealParam<UJHNeoUINGP_DepartureVM>
 	local function resyncIfSelected(context)
 		if next(selectedLegacyIds) == nil then
 			return
@@ -312,7 +349,7 @@ function M.enable(log)
 	-- Native ApplyDepartureResult only grants the single legacy in Result.SelectedInheritId;
 	-- grant items & skills from all remaining selected legacies right after it runs.
 	safeRegisterHook("/Script/JH.SaveManager:OnNGPDeparture", function()
-		local ngpUtil = FindFirstOf("DomainUtil_NGP")
+		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
 		local appliedId = (ngpUtil and ngpUtil:IsValid()) and ngpUtil.ToyBox_SelectedInheritId or -1
 		local extras = getSelectedIdsList(selectedLegacyIds, appliedId)
 		if #extras > 0 then
