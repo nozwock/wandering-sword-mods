@@ -13,7 +13,8 @@ end
 --- Runs callback once PlayerController is available
 ---@param InitCallback function
 local function RegisterMod(InitCallback)
-	if pcall(UEHelpers.GetPlayerController) then
+    local ok, Controller = pcall(UEHelpers.GetPlayerController)
+	if ok and Controller:IsValid() then
 		-- For hot-reloading
 		InitCallback()
 	else
