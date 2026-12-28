@@ -30,3 +30,7 @@ end
 if Config.noStaminaCost then
 	require("tweaks.no_stamina_cost").enable(log)
 end
+
+if Config.sparLootAll then
+	require("tweaks.spar_loot_all").enable(log)
+end

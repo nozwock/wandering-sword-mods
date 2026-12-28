@@ -14,4 +14,8 @@ return {
 	-- When true, prevents Stamina from being consumed by gathering, fishing, consulting, sparring,
 	-- or quest/event actions.
 	noStaminaCost = true,
+
+	-- When true, winning a spar with an NPC transfers all items from their inventory instead of
+	-- only 1-3 random items.
+	sparLootAll = true,
 }
