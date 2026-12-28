@@ -10,4 +10,8 @@ return {
 	-- When true, adds a "Select All" button next to Revert on the Inheritance Library page
 	-- to select/max out all unlocked options in the current tab (in UI order).
 	selectAllInherit = true,
+
+	-- When true, prevents Stamina from being consumed by gathering, fishing, consulting, sparring,
+	-- or quest/event actions.
+	noStaminaCost = true,
 }

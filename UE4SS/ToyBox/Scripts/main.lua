@@ -26,3 +26,7 @@ end
 if Config.selectAllInherit then
 	require("tweaks.select_all_inherit").enable(log, Config)
 end
+
+if Config.noStaminaCost then
+	require("tweaks.no_stamina_cost").enable(log)
+end

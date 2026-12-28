@@ -4,6 +4,7 @@
 ---@field zeroInheritanceCosts boolean
 ---@field multiLegacy boolean
 ---@field selectAllInherit boolean
+---@field noStaminaCost boolean
 
 ---@alias ToyBoxLog fun(...: any)
 
