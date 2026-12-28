@@ -31,9 +31,9 @@ return {
 	-- When true, reduces Alchemy, Cooking, Fusion, and Disassemble costs to 1 coin (similar to the
 	-- positive effect of Boundless Abundance quirk).
 	-- Kept at 1 instead of 0 due to bugs in the game; working around them would overcomplicate the tweak.
-	noLifeSkillCosts = true,
+	noLifeSkillCosts = false,
 
 	-- When true, consulting costs 0 Martial Points (similar to the positive effect of Effortless
 	-- Mastery quirk).
-	noConsultCost = true,
+	noConsultCost = false,
 }
