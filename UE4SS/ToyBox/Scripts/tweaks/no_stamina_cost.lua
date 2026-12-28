@@ -286,17 +286,15 @@ function M.enable(log)
 
 	applyZeroStaminaTables()
 
-	NotifyOnNewObject("/Script/JH.GatherResManager", function()
-		ensureGatherZeroed()
-	end)
-
-	NotifyOnNewObject("/Script/JH.JHWMS_FishingManager", function()
-		ensureFishingZeroed()
-	end)
-
-	NotifyOnNewObject("/Script/JH.SkillResManager", function()
-		ensureSkillZeroed()
-	end)
+	if not gatherZeroed then
+		NotifyOnNewObject("/Script/JH.GatherResManager", ensureGatherZeroed)
+	end
+	if not fishingZeroed then
+		NotifyOnNewObject("/Script/JH.JHWMS_FishingManager", ensureFishingZeroed)
+	end
+	if not skillZeroed then
+		NotifyOnNewObject("/Script/JH.SkillResManager", ensureSkillZeroed)
+	end
 
 	safeRegisterHook("/Script/JH.SaveManager:LoadSaveData", function() end, function()
 		applyZeroStaminaTables()

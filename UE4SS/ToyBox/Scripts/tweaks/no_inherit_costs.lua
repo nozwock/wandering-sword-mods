@@ -297,6 +297,8 @@ function M.enable(log)
 				)
 			)
 		end
+
+		return metaCount, inheritCount, skinCount
 	end
 
 	local function tryHookDepartureView()
@@ -317,19 +319,26 @@ function M.enable(log)
 	end
 
 	-- Apply as early as possible so even pre-built UI data sees 0 costs.
-	applyZeroCosts(false)
+	local initMetaCount, _, initSkinCount = applyZeroCosts(false)
 
-	NotifyOnNewObject("/Script/JH.SkinResManager", function()
-		applyZeroCosts(false)
-	end)
+	if initSkinCount == 0 then
+		NotifyOnNewObject("/Script/JH.SkinResManager", function()
+			local _, _, skinCount = applyZeroCosts(false)
+			return skinCount > 0
+		end)
+	end
 
 	NotifyOnNewObject("/Script/JH.DomainUtil_NGP", function()
 		applyZeroCosts(false)
+		return true
 	end)
 
-	NotifyOnNewObject("/Script/JH.JHNeoUIMetadataConfig", function()
-		applyZeroCosts(false)
-	end)
+	if initMetaCount == 0 then
+		NotifyOnNewObject("/Script/JH.JHNeoUIMetadataConfig", function()
+			local metaCount = applyZeroCosts(false)
+			return metaCount > 0
+		end)
+	end
 
 	NotifyOnNewObject("/Script/JH.JHNeoUINGP_DepartureView", function()
 		tryHookDepartureView()
