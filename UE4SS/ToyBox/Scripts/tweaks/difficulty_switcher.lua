@@ -391,6 +391,97 @@ local function refreshConfigOthers()
 	end)
 end
 
+---@param saveMgr USaveManager
+local function resetExtraDifficultyQuirks(saveMgr)
+	local edbMgr = getExtraDifficultyManager()
+	if not edbMgr then
+		return
+	end
+
+	local hadQuirks = false
+	local okCount, count = pcall(function()
+		return #edbMgr.CurrentExtraDifficultyBuffIds
+	end)
+	if okCount and type(count) == "number" and count > 0 then
+		hadQuirks = true
+	end
+
+	local hadEd9Level = false
+	local okEd9, ed9Level = pcall(function()
+		return saveMgr:GetED9Level()
+	end)
+	if okEd9 and type(ed9Level) == "number" and ed9Level ~= 0 then
+		hadEd9Level = true
+	end
+
+	if not hadQuirks and not hadEd9Level then
+		return
+	end
+
+	if hadQuirks then
+		local okEmpty, err = pcall(function()
+			edbMgr.CurrentExtraDifficultyBuffIds:Empty()
+		end)
+		if not okEmpty then
+			log("Warning: failed to clear CurrentExtraDifficultyBuffIds:", tostring(err))
+		end
+	end
+
+	if hadEd9Level then
+		pcall(function()
+			saveMgr:SetED9Level(0)
+		end)
+	end
+
+	-- UJHExtraDifficultyManager keeps an unreflected cache at +0x30 that HasActingBuff (0x14116eb50)
+	-- reads instead of CurrentExtraDifficultyBuffIds (+0x40) without checking DifficultyMode.
+	-- Calling Line7/Line6 HandleSelectionChanged() at index 0 invokes RemoveEDB -> RebuildCache()
+	-- (0x141172e00) even when the ID is already absent, without touching bHostileNeiGong or locks.
+	local othersView = cachedOthersView
+	if not othersView or not othersView:IsValid() then
+		othersView = FindFirstOf("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
+		if othersView and othersView:IsValid() then
+			cachedOthersView = othersView
+		end
+	end
+
+	local rebuilt = false
+	if othersView and othersView:IsValid() then
+		local okLine7, line7 = pcall(function()
+			return othersView.Line7
+		end)
+		if okLine7 and line7 and line7:IsValid() and line7.CB_Main and line7.CB_Main:IsValid() then
+			local okCb, err = pcall(function()
+				line7.CB_Main:SetSelectedIndex(0)
+				line7:HandleSelectionChanged()
+			end)
+			if okCb then
+				rebuilt = true
+			else
+				log("Warning: failed to rebuild EDB cache via Line7:", tostring(err))
+			end
+		end
+
+		if hadEd9Level then
+			local okLine6, line6 = pcall(function()
+				return othersView.Line6
+			end)
+			if okLine6 and line6 and line6:IsValid() and line6.CB_Main and line6.CB_Main:IsValid() then
+				pcall(function()
+					line6.CB_Main:SetSelectedIndex(0)
+					line6:HandleSelectionChanged()
+				end)
+			end
+		end
+	end
+
+	if rebuilt then
+		log("Cleared active Difficulty Quirks and rebuilt cache.")
+	else
+		log("Warning: cleared Difficulty Quirks, but could not rebuild native cache (Settings -> Others not loaded).")
+	end
+end
+
 ---@return string
 local function getCurrentLevelName()
 	local world = UEHelpers.GetWorldContextObject()
@@ -482,6 +573,9 @@ function M.setDifficulty(mode)
 	if not ok then
 		log("Failed to set difficulty:", tostring(err))
 		return false
+	end
+	if numMode ~= EXTREME_DIFFICULTY then
+		resetExtraDifficultyQuirks(saveMgr)
 	end
 	refreshHud(numMode)
 	refreshConfigOthers()
