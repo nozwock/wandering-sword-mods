@@ -6,6 +6,14 @@ local TITLE_MAP_NAME = "LV_NewGame"
 local MIN_DIFFICULTY = 1
 local MAX_DIFFICULTY = 4
 local DEFAULT_DIFFICULTY = 2
+local EXTREME_DIFFICULTY = 4
+
+local DIFFICULTY_ICON_PATHS = {
+	"/Game/JH/JHNeoUI/UIAssets/HUD/zhujiemian08_nandu0.zhujiemian08_nandu0",
+	"/Game/JH/JHNeoUI/UIAssets/HUD/zhujiemian08_nandu1.zhujiemian08_nandu1",
+	"/Game/JH/JHNeoUI/UIAssets/HUD/zhujiemian08_nandu2.zhujiemian08_nandu2",
+	"/Game/JH/JHNeoUI/UIAssets/HUD/zhujiemian08_nandu3.zhujiemian08_nandu3",
+}
 
 local OTHERS_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/others/BPMV_JHConfigOthers.BPMV_JHConfigOthers_C"
 local CONFIG_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/BPMV_ConfigView2.BPMV_ConfigView2_C"
@@ -32,6 +40,7 @@ local ENeoL10NCode = {
 local ESlateVisibility = {
 	Visible = 0,
 	Collapsed = 1,
+	SelfHitTestInvisible = 4,
 }
 
 local EUINavigation = {
@@ -121,8 +130,14 @@ local isSyncing = false
 
 ---@type USaveManager?
 local cachedSaveManager = nil
----@type UBPVE_HUD_Portrait_C?
-local cachedPortrait = nil
+---@type UJHExtraDifficultyManager?
+local cachedExtraDifficultyMgr = nil
+---@type UBPMV_HUDLow_C?
+local cachedHudLow = nil
+---@type UBPMV_ConfigView2_C?
+local cachedConfigView = nil
+---@type UJHNeoUIConfigModuleVM2?
+local cachedConfigVM = nil
 ---@type UBPMV_JHConfigOthers_C?
 local cachedOthersView = nil
 ---@type UClass?
@@ -181,34 +196,184 @@ local function getSaveManager()
 	return nil
 end
 
----@return UBPVE_HUD_Portrait_C?
-local function getHudPortrait()
-	if cachedPortrait and cachedPortrait:IsValid() then
-		return cachedPortrait
+---@return UJHExtraDifficultyManager?
+local function getExtraDifficultyManager()
+	if cachedExtraDifficultyMgr and cachedExtraDifficultyMgr:IsValid() then
+		return cachedExtraDifficultyMgr
 	end
-	local obj = FindFirstOf("BPVE_HUD_Portrait_C") --[[@as UBPVE_HUD_Portrait_C?]]
+	local obj = FindFirstOf("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager?]]
 	if obj and obj:IsValid() then
-		cachedPortrait = obj
+		cachedExtraDifficultyMgr = obj
 		return obj
 	end
-	cachedPortrait = nil
+	cachedExtraDifficultyMgr = nil
 	return nil
 end
 
+---@return UBPMV_HUDLow_C?
+local function getHudLow()
+	if cachedHudLow and cachedHudLow:IsValid() then
+		return cachedHudLow
+	end
+	local obj = FindFirstOf("BPMV_HUDLow_C") --[[@as UBPMV_HUDLow_C?]]
+	if obj and obj:IsValid() then
+		cachedHudLow = obj
+		return obj
+	end
+	cachedHudLow = nil
+	return nil
+end
+
+---@return UJHNeoUIConfigModuleVM2?
+local function getConfigVM()
+	if cachedConfigVM and cachedConfigVM:IsValid() then
+		return cachedConfigVM
+	end
+	if cachedConfigView and cachedConfigView:IsValid() then
+		local ok, vm = pcall(function()
+			return cachedConfigView:GetNeoUIVM()
+		end)
+		if ok and vm and vm:IsValid() then
+			---@cast vm UJHNeoUIConfigModuleVM2
+			cachedConfigVM = vm
+			return vm
+		end
+	end
+	local obj = FindFirstOf("JHNeoUIConfigModuleVM2") --[[@as UJHNeoUIConfigModuleVM2?]]
+	if obj and obj:IsValid() then
+		cachedConfigVM = obj
+		return obj
+	end
+	cachedConfigVM = nil
+	return nil
+end
+
+---@param portrait UBPVE_HUD_Portrait_C
 ---@param mode integer
-local function refreshHudDifficultyIcon(mode)
-	local portrait = getHudPortrait()
-	if not portrait then
+---@return UTexture2D?
+local function loadDifficultyIconTexture(portrait, mode)
+	local okSoft, softTex = pcall(function()
+		local softPtr = portrait.DifficultyModeImgs[mode]
+		if not softPtr then
+			return nil
+		end
+		local okGet, tex = pcall(function()
+			return softPtr:Get()
+		end)
+		if okGet and tex and tex:IsValid() then
+			return tex
+		end
+		local okLoad, loaded = pcall(function()
+			return softPtr:LoadSynchronous()
+		end)
+		if okLoad and loaded and loaded:IsValid() then
+			return loaded
+		end
+		return nil
+	end)
+	if okSoft and softTex and softTex:IsValid() then
+		return softTex
+	end
+
+	local path = DIFFICULTY_ICON_PATHS[mode]
+	if path then
+		local okStatic, tex = pcall(function()
+			return StaticFindObject(path)
+		end)
+		if okStatic and tex and tex:IsValid() then
+			---@cast tex UTexture2D
+			return tex
+		end
+		local okAsset, loaded = pcall(function()
+			return LoadAsset(path)
+		end)
+		if okAsset and loaded and loaded:IsValid() then
+			---@cast loaded UTexture2D
+			return loaded
+		end
+	end
+	return nil
+end
+
+---@param hud UBPMV_HUDLow_C
+---@param mode integer
+local function refreshHudDifficultyIcon(hud, mode)
+	local okPortrait, portrait = pcall(function()
+		return hud.VE_Portrait
+	end)
+	if not okPortrait or not portrait or not portrait:IsValid() then
 		return
 	end
-	local ok, img = pcall(function()
+	---@cast portrait UBPVE_HUD_Portrait_C
+
+	-- Keep the portrait's InternalDataObj in sync so EVT_RenderView won't revert the icon.
+	pcall(function()
+		-- UE4SS accepts Lua strings for FString parameters at runtime.
+		---@diagnostic disable-next-line: param-type-mismatch
+		portrait:SetValueSafe_Int32("difficulty_index", mode - 1)
+	end)
+
+	local okImg, img = pcall(function()
 		return portrait.IMG_DifficultyMode
 	end)
-	if not ok or not img or not img:IsValid() then
+	if not okImg or not img or not img:IsValid() then
+		return
+	end
+
+	-- Load explicitly because UJHNeoUIHUDPortraitVE::RenderDifficultyMode only calls TSoftObjectPtr::Get().
+	local tex = loadDifficultyIconTexture(portrait, mode)
+	if tex then
+		pcall(function()
+			img:SetBrushFromTexture(tex, false)
+		end)
+	else
+		pcall(function()
+			portrait:RenderDifficultyMode(img, mode - 1)
+		end)
+	end
+end
+
+---@param hud UBPMV_HUDLow_C
+---@param mode integer
+local function refreshHudEdbHint(hud, mode)
+	local okHint, hint = pcall(function()
+		return hud.IMG_EDBHint
+	end)
+	if not okHint or not hint or not hint:IsValid() then
+		return
+	end
+	local show = false
+	if mode == EXTREME_DIFFICULTY then
+		local edbMgr = getExtraDifficultyManager()
+		if edbMgr then
+			local okNum, count = pcall(function()
+				return #edbMgr.CurrentExtraDifficultyBuffIds
+			end)
+			show = okNum and type(count) == "number" and count > 0
+		end
+	end
+	pcall(function()
+		hint:SetVisibility(show and ESlateVisibility.SelfHitTestInvisible or ESlateVisibility.Collapsed)
+	end)
+end
+
+---@param mode integer
+local function refreshHud(mode)
+	local hud = getHudLow()
+	if not hud then
+		return
+	end
+	refreshHudDifficultyIcon(hud, mode)
+	refreshHudEdbHint(hud, mode)
+end
+
+local function refreshConfigOthers()
+	local configVM = getConfigVM()
+	if not configVM then
 		return
 	end
 	pcall(function()
-		portrait:RenderDifficultyMode(img, mode - 1)
+		configVM:UpdateEntryInfo(false)
 	end)
 end
 
@@ -304,7 +469,8 @@ function M.setDifficulty(mode)
 		log("Failed to set difficulty:", tostring(err))
 		return false
 	end
-	refreshHudDifficultyIcon(numMode)
+	refreshHud(numMode)
+	refreshConfigOthers()
 	local label = DIFFICULTIES[numMode] and DIFFICULTIES[numMode].label or tostring(numMode)
 	log(string.format("Set difficulty to %s (%d)", label, numMode))
 	return true
@@ -688,13 +854,22 @@ local function ensureConfigViewHooksRegistered()
 		return false
 	end
 
-	RegisterHook(CONFIG_VIEW_SHOW_FN, function()
+	---@param Context RemoteUnrealParam<UBPMV_ConfigView2_C>|UBPMV_ConfigView2_C
+	RegisterHook(CONFIG_VIEW_SHOW_FN, function(Context)
+		local configView = unwrapParam(Context)
+		if configView and configView:IsValid() then
+			cachedConfigView = configView
+		end
 		ExecuteInGameThread(syncCachedView)
 	end)
 
-	---@param _ RemoteUnrealParam<UBPMV_ConfigView2_C>|UBPMV_ConfigView2_C
+	---@param Context RemoteUnrealParam<UBPMV_ConfigView2_C>|UBPMV_ConfigView2_C
 	---@param TabIndex RemoteUnrealParam<integer>|integer
-	RegisterHook(CONFIG_VIEW_TAB_SYNC_FN, function(_, TabIndex)
+	RegisterHook(CONFIG_VIEW_TAB_SYNC_FN, function(Context, TabIndex)
+		local configView = unwrapParam(Context)
+		if configView and configView:IsValid() then
+			cachedConfigView = configView
+		end
 		if unwrapParam(TabIndex) == OTHERS_TAB_INDEX then
 			ExecuteInGameThread(syncCachedView)
 		end
