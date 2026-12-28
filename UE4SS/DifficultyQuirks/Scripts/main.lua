@@ -1132,6 +1132,12 @@ end
 
 local function start()
 	log("Initializing...")
+	if ModRef then
+		ModRef:SetSharedVariable("DifficultyQuirks_Enabled", true)
+		ModRef.OnUnload = function()
+			ModRef:SetSharedVariable("DifficultyQuirks_Enabled", false)
+		end
+	end
 	ensureMouseClickBind()
 
 	NotifyOnNewObject("/Script/JH.JHNeoUIEDBPanelView", function()

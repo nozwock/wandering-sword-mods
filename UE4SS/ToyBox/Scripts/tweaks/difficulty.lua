@@ -333,6 +333,16 @@ local function refreshHudDifficultyIcon(hud, mode)
 	end
 end
 
+---@return boolean
+local function isDifficultyQuirksEnabled()
+	if not ModRef then
+		return false
+	end
+	-- Types.lua omits the VariableName parameter on ModRef:GetSharedVariable.
+	---@diagnostic disable-next-line: redundant-parameter
+	return ModRef:GetSharedVariable("DifficultyQuirks_Enabled") == true
+end
+
 ---@param hud UBPMV_HUDLow_C
 ---@param mode integer
 local function refreshHudEdbHint(hud, mode)
@@ -344,12 +354,16 @@ local function refreshHudEdbHint(hud, mode)
 	end
 	local show = false
 	if mode == EXTREME_DIFFICULTY then
-		local edbMgr = getExtraDifficultyManager()
-		if edbMgr then
-			local okNum, count = pcall(function()
-				return #edbMgr.CurrentExtraDifficultyBuffIds
-			end)
-			show = okNum and type(count) == "number" and count > 0
+		if isDifficultyQuirksEnabled() then
+			show = true
+		else
+			local edbMgr = getExtraDifficultyManager()
+			if edbMgr then
+				local okNum, count = pcall(function()
+					return #edbMgr.CurrentExtraDifficultyBuffIds
+				end)
+				show = okNum and type(count) == "number" and count > 0
+			end
 		end
 	end
 	pcall(function()
