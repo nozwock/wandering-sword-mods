@@ -177,10 +177,43 @@ local function maximizeCraftedRandActions(spec, def, poolTable, poolType)
 	return true
 end
 
+---@type UJHExtraDifficultyManager?
+local cachedExtraDifficultyMgr = nil
+---@type UItemResManager?
+local cachedItemResMgr = nil
+
+---@return UJHExtraDifficultyManager?
+local function getExtraDifficultyManager()
+	if cachedExtraDifficultyMgr and cachedExtraDifficultyMgr:IsValid() then
+		return cachedExtraDifficultyMgr
+	end
+	local mgr = FindFirstOf("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager]]
+	if mgr and mgr:IsValid() then
+		cachedExtraDifficultyMgr = mgr
+		return mgr
+	end
+	cachedExtraDifficultyMgr = nil
+	return nil
+end
+
+---@return UItemResManager?
+local function getItemResManager()
+	if cachedItemResMgr and cachedItemResMgr:IsValid() then
+		return cachedItemResMgr
+	end
+	local mgr = FindFirstOf("ItemResManager") --[[@as UItemResManager]]
+	if mgr and mgr:IsValid() then
+		cachedItemResMgr = mgr
+		return mgr
+	end
+	cachedItemResMgr = nil
+	return nil
+end
+
 ---@return boolean
 local function isBlessedCraftsmanshipActive()
-	local mgr = FindFirstOf("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager]]
-	if not mgr or not mgr:IsValid() then
+	local mgr = getExtraDifficultyManager()
+	if not mgr then
 		return false
 	end
 	local ok, active = pcall(function()
@@ -197,8 +230,8 @@ local function maximizeItemStats(spec, log, poolType)
 	if not spec or not spec:IsValid() then
 		return false
 	end
-	local itemResMgr = FindFirstOf("ItemResManager") --[[@as UItemResManager]]
-	if not itemResMgr or not itemResMgr:IsValid() then
+	local itemResMgr = getItemResManager()
+	if not itemResMgr then
 		return false
 	end
 	local itemTable = itemResMgr.ItemDataTable
