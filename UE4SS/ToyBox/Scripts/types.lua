@@ -9,6 +9,7 @@
 ---@field maxCraftRolls boolean
 ---@field guaranteedDrops boolean
 ---@field noLifeSkillCosts boolean
+---@field noConsultCost boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

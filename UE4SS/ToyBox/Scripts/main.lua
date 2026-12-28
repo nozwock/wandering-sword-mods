@@ -46,3 +46,7 @@ end
 if Config.noLifeSkillCosts then
 	require("tweaks.no_life_skill_costs").enable(log)
 end
+
+if Config.noConsultCost then
+	require("tweaks.no_consult_cost").enable(log)
+end
