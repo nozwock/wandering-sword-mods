@@ -52,5 +52,5 @@ if Config.noConsultCost then
 end
 
 if Config.difficultySwitcher then
-	require("tweaks.difficulty").enable(log)
+	require("tweaks.difficulty_switcher").enable(log)
 end
