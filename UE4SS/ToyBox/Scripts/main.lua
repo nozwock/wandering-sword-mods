@@ -34,3 +34,7 @@ end
 if Config.sparLootAll then
 	require("tweaks.spar_loot_all").enable(log)
 end
+
+if Config.maxCraftRolls then
+	require("tweaks.max_craft_rolls").enable(log)
+end

@@ -18,4 +18,9 @@ return {
 	-- When true, winning a spar with an NPC transfers all items from their inventory instead of
 	-- only 1-3 random items.
 	sparLootAll = true,
+
+	-- When true, forged, tailored, and newly granted equipment gets maximum stat rolls and the
+	-- maximum number of extra effects (similar to the positive effect of Blessed Craftsmanship
+	-- quirk).
+	maxCraftRolls = true,
 }

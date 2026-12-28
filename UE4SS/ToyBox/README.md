@@ -13,6 +13,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
 - `selectAllInherit`: (default `true`) Adds a **Select All** button next to **Reset** in the Inheritance Library to select/max out all unlocked options in the current tab (in UI order).
 - `noStaminaCost`: (default `true`) Prevents Stamina from being consumed by gathering, fishing, consulting, sparring, or quest/event actions.
 - `sparLootAll`: (default `true`) Winning a spar with an NPC gives all items from their inventory instead of 1–3 random items.
+- `maxCraftRolls`: (default `true`) Newly crafted or granted equipment gets maximum stat rolls and extra effects (similar to the positive effect of Blessed Craftsmanship).
 
 ## Notes
 

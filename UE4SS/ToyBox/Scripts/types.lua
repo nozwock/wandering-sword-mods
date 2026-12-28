@@ -6,6 +6,7 @@
 ---@field selectAllInherit boolean
 ---@field noStaminaCost boolean
 ---@field sparLootAll boolean
+---@field maxCraftRolls boolean
 
 ---@alias ToyBoxLog fun(...: any)
 
