@@ -38,3 +38,7 @@ end
 if Config.maxCraftRolls then
 	require("tweaks.max_craft_rolls").enable(log)
 end
+
+if Config.guaranteedDrops then
+	require("tweaks.guaranteed_drops").enable(log)
+end

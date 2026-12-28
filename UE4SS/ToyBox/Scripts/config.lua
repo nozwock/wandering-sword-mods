@@ -23,4 +23,8 @@ return {
 	-- maximum number of extra effects (similar to the positive effect of Blessed Craftsmanship
 	-- quirk).
 	maxCraftRolls = true,
+
+	-- When true, defeated enemies are guaranteed to drop items (similar to the positive effect of
+	-- Fated Spoils quirk).
+	guaranteedDrops = true,
 }
