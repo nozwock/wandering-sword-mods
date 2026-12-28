@@ -479,13 +479,31 @@ function M.enable(log, config)
 		end
 	end
 
+	---@type ToyBox_DepartureView?
+	local cachedView = nil
+
+	---@return ToyBox_DepartureView?
+	local function getDepartureView()
+		if cachedView and cachedView:IsValid() then
+			return cachedView
+		end
+		local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
+		if view and view:IsValid() then
+			cachedView = view
+			return view
+		end
+		cachedView = nil
+		return nil
+	end
+
 	local function startTabWatcher()
 		if watcherHandle ~= nil and IsValidDelayedActionHandle(watcherHandle) then
 			return
 		end
 		watcherHandle = LoopInGameThreadWithDelay(100, function()
-			local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
+			local view = cachedView
 			if not view or not view:IsValid() or not selectAllBtn or not selectAllBtn:IsValid() then
+				cachedView = nil
 				stopTabWatcher()
 				return
 			end
@@ -503,7 +521,7 @@ function M.enable(log, config)
 			return
 		end
 
-		local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as ToyBox_DepartureView]]
+		local view = getDepartureView()
 		local group = getActiveGroup(view)
 		if not isButtonAllowedForGroup(group, config) then
 			return
@@ -531,8 +549,8 @@ function M.enable(log, config)
 	end
 
 	local function ensureSelectAllButton()
-		local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
-		if not view or not view:IsValid() then
+		local view = getDepartureView()
+		if not view then
 			return
 		end
 
@@ -652,14 +670,20 @@ function M.enable(log, config)
 		end
 	end
 
-	NotifyOnNewObject("/Script/JH.JHNeoUINGP_DepartureView", function()
-		ensureViewHooks()
-		ExecuteWithDelay(50, function()
-			ExecuteInGameThread(function()
-				ensureSelectAllButton()
+	NotifyOnNewObject(
+		"/Script/JH.JHNeoUINGP_DepartureView",
+		---@param Obj ToyBox_DepartureView
+		function(Obj)
+			cachedView = Obj
+			ensureViewHooks()
+			-- ExecuteWithDelay will be deprecated in v5.x.x
+			ExecuteWithDelay(50, function()
+				ExecuteInGameThread(function()
+					ensureSelectAllButton()
+				end)
 			end)
-		end)
-	end)
+		end
+	)
 
 	safeRegisterHook("/Script/JH.DomainUtil_NGP:OpenNGPModule", function() end, function()
 		ExecuteWithDelay(50, function()
@@ -673,8 +697,7 @@ function M.enable(log, config)
 	local function onGroupSwitched(group)
 		ExecuteInGameThread(function()
 			if selectAllBtn and selectAllBtn:IsValid() then
-				local view = FindFirstOf("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView]]
-				applyGroupVisibility(view, group)
+				applyGroupVisibility(getDepartureView(), group)
 			else
 				ensureSelectAllButton()
 			end

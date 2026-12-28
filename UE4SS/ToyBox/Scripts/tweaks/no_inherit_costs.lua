@@ -189,9 +189,76 @@ function M.enable(log)
 	local skinClickState = nil
 	local visualShowHooked = false
 
+	---@type ToyBox_DomainUtil_NGP?
+	local cachedNgpUtil = nil
+	---@type UJHNeoUINGP_DepartureView?
+	local cachedView = nil
+	---@type USkinResManager?
+	local cachedSkinMgr = nil
+	---@type UInheritResManager?
+	local cachedInheritMgr = nil
+	---@type UJHNeoUIMetadataConfig[]?
+	local cachedMetas = nil
+
+	---@return ToyBox_DomainUtil_NGP?
+	local function getNgpUtil()
+		if cachedNgpUtil and cachedNgpUtil:IsValid() then
+			return cachedNgpUtil
+		end
+		local obj = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
+		if obj and obj:IsValid() then
+			cachedNgpUtil = obj
+			return obj
+		end
+		cachedNgpUtil = nil
+		return nil
+	end
+
+	---@return UJHNeoUINGP_DepartureView?
+	local function getDepartureView()
+		if cachedView and cachedView:IsValid() then
+			return cachedView
+		end
+		local obj = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
+		if obj and obj:IsValid() then
+			cachedView = obj
+			return obj
+		end
+		cachedView = nil
+		return nil
+	end
+
+	---@return USkinResManager?
+	local function getSkinMgr()
+		if cachedSkinMgr and cachedSkinMgr:IsValid() then
+			return cachedSkinMgr
+		end
+		local obj = FindFirstOf("SkinResManager") --[[@as USkinResManager]]
+		if obj and obj:IsValid() then
+			cachedSkinMgr = obj
+			return obj
+		end
+		cachedSkinMgr = nil
+		return nil
+	end
+
+	---@return UInheritResManager?
+	local function getInheritMgr()
+		if cachedInheritMgr and cachedInheritMgr:IsValid() then
+			return cachedInheritMgr
+		end
+		local obj = FindFirstOf("InheritResManager") --[[@as UInheritResManager]]
+		if obj and obj:IsValid() then
+			cachedInheritMgr = obj
+			return obj
+		end
+		cachedInheritMgr = nil
+		return nil
+	end
+
 	---@return integer
 	local function applySkinTableCosts()
-		local skinMgr = FindFirstOf("SkinResManager") --[[@as USkinResManager]]
+		local skinMgr = getSkinMgr()
 		if not skinMgr or not skinMgr:IsValid() then
 			return 0
 		end
@@ -221,6 +288,30 @@ function M.enable(log)
 		return count
 	end
 
+	---@return UJHNeoUIMetadataConfig[]?
+	local function getMetadataConfigs()
+		if cachedMetas then
+			local allValid = true
+			for _, meta in ipairs(cachedMetas) do
+				if not meta or not meta:IsValid() then
+					allValid = false
+					break
+				end
+			end
+			if allValid then
+				return cachedMetas
+			end
+			cachedMetas = nil
+		end
+		---@type UJHNeoUIMetadataConfig[]?
+		local metas = FindAllOf("JHNeoUIMetadataConfig")
+		if metas and #metas > 0 then
+			cachedMetas = metas
+			return metas
+		end
+		return nil
+	end
+
 	---@param logSummary boolean
 	local function applyZeroCosts(logSummary)
 		local metaCount = 0
@@ -231,8 +322,7 @@ function M.enable(log)
 		local inheritCount = 0
 		local skinCount = applySkinTableCosts()
 
-		---@type UJHNeoUIMetadataConfig[]?
-		local metas = FindAllOf("JHNeoUIMetadataConfig")
+		local metas = getMetadataConfigs()
 		if metas then
 			for _, meta in ipairs(metas) do
 				if meta and meta:IsValid() then
@@ -261,7 +351,7 @@ function M.enable(log)
 			end
 		end
 
-		local inheritMgr = FindFirstOf("InheritResManager") --[[@as UInheritResManager]]
+		local inheritMgr = getInheritMgr()
 		if inheritMgr and inheritMgr:IsValid() then
 			local dt = inheritMgr.InheritResourceTable
 			if dt and dt:IsValid() then
@@ -386,8 +476,8 @@ function M.enable(log)
 			return
 		end
 
-		local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
-		if not ngpUtil or not ngpUtil:IsValid() then
+		local ngpUtil = getNgpUtil()
+		if not ngpUtil then
 			return
 		end
 
@@ -400,8 +490,8 @@ function M.enable(log)
 
 		---@type string?
 		local totalText = nil
-		local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
-		if view and view:IsValid() then
+		local view = getDepartureView()
+		if view then
 			local txtTotal = view.TXT_TotalPoint
 			if txtTotal and txtTotal:IsValid() then
 				local okTxt, txt = pcall(function()
@@ -429,16 +519,16 @@ function M.enable(log)
 			local saved = skinClickState
 			skinClickState = nil
 
-			local ngpUtil = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
-			if ngpUtil and ngpUtil:IsValid() then
+			local ngpUtil = getNgpUtil()
+			if ngpUtil then
 				pcall(function()
 					ngpUtil.ToyBox_RemainingPoints = saved.points
 				end)
 			end
 
 			if saved.totalText ~= nil then
-				local view = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
-				if view and view:IsValid() then
+				local view = getDepartureView()
+				if view then
 					local txtTotal = view.TXT_TotalPoint
 					if txtTotal and txtTotal:IsValid() then
 						pcall(function()
