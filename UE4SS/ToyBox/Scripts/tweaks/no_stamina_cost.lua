@@ -296,14 +296,6 @@ function M.enable(log)
 		NotifyOnNewObject("/Script/JH.SkillResManager", ensureSkillZeroed)
 	end
 
-	safeRegisterHook("/Script/JH.SaveManager:LoadSaveData", function() end, function()
-		applyZeroStaminaTables()
-	end, log)
-
-	safeRegisterHook("/Script/JH.SaveManager:LoadSlot", function() end, function()
-		applyZeroStaminaTables()
-	end, log)
-
 	-- Zero VigourCost parameter passed to the fishing UI (in case anything overrides the table).
 	safeRegisterHook(
 		"/Script/JH.JHNeoUIOpenFishingAction:ShowFishingUI",
