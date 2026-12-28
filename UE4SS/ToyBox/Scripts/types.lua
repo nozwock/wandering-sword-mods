@@ -8,6 +8,7 @@
 ---@field sparLootAll boolean
 ---@field maxCraftRolls boolean
 ---@field guaranteedDrops boolean
+---@field noLifeSkillCosts boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

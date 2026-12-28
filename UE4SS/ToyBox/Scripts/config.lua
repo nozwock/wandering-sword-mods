@@ -27,4 +27,9 @@ return {
 	-- When true, defeated enemies are guaranteed to drop items (similar to the positive effect of
 	-- Fated Spoils quirk).
 	guaranteedDrops = true,
+
+	-- When true, reduces Alchemy, Cooking, Fusion, and Disassemble costs to 1 coin (similar to the
+	-- positive effect of Boundless Abundance quirk).
+	-- Kept at 1 instead of 0 due to bugs in the game; working around them would overcomplicate the tweak.
+	noLifeSkillCosts = true,
 }

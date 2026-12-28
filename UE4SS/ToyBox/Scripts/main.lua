@@ -42,3 +42,7 @@ end
 if Config.guaranteedDrops then
 	require("tweaks.guaranteed_drops").enable(log)
 end
+
+if Config.noLifeSkillCosts then
+	require("tweaks.no_life_skill_costs").enable(log)
+end
