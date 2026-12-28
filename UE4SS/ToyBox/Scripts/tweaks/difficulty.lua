@@ -1,0 +1,795 @@
+local UEHelpers = require("UEHelpers.UEHelpers")
+
+local M = {}
+
+local TITLE_MAP_NAME = "LV_NewGame"
+local MIN_DIFFICULTY = 1
+local MAX_DIFFICULTY = 4
+local DEFAULT_DIFFICULTY = 2
+
+local OTHERS_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/others/BPMV_JHConfigOthers.BPMV_JHConfigOthers_C"
+local CONFIG_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/BPMV_ConfigView2.BPMV_ConfigView2_C"
+local VIDEO_ITEM_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/video/BPVE_JHConfigVideoItem2.BPVE_JHConfigVideoItem2_C"
+local OTHERS_VIEW_CONSTRUCT_FN = OTHERS_VIEW_CLASS_PATH .. ":Construct"
+local CONFIG_VIEW_SHOW_FN = CONFIG_VIEW_CLASS_PATH .. ":EVT_VisualShow"
+local CONFIG_VIEW_TAB_SYNC_FN = CONFIG_VIEW_CLASS_PATH .. ":EVT_SyncTabIndex"
+local VIDEO_ITEM_SELECTION_FN = VIDEO_ITEM_CLASS_PATH
+	.. ":BndEvt__BPVE_JHConfigVideoItem2_CB_Main_K2Node_ComponentBoundEvent_0_OnSelectionChangedEvent__DelegateSignature"
+local L10N_UPDATE_FN = "/Script/NeoUI.NeoUIL10NCenter:UpdateLanAndLocal"
+
+local CUSTOM_CATEGORY_ID = 99
+local DIFFICULTY_LINE_ID = 200 -- Distinct from GraphicsOptions (99-107) and vanilla Others (CategoryId 1, LineId 0-10)
+local OTHERS_TAB_INDEX = 5 -- CT_Contents slot[5] / BTN_Others.TabIndex in BPMV_ConfigView2
+local ROW_BOTTOM_PADDING = 5.0
+
+-- Mirror UE4 enum values (see NeoUI_enums.lua / UMG_enums.lua / SlateCore_enums.lua)
+local ENeoL10NCode = {
+	ZH_Hans = 0,
+	ZH_Hant = 1,
+	EN = 2,
+}
+
+local ESlateVisibility = {
+	Visible = 0,
+	Collapsed = 1,
+}
+
+local EUINavigation = {
+	Left = 0,
+	Right = 1,
+	Up = 2,
+	Down = 3,
+}
+
+local EUINavigationRule = {
+	Explicit = 1,
+	Stop = 3,
+}
+
+local ESelectInfo = {
+	Direct = 3,
+}
+
+---@class ToyBoxDifficultyOption
+---@field label string
+---@field value string
+---@field mode EDifficultyMode
+
+---@class ToyBoxDifficultyLabels
+---@field title string
+---@field [integer] string
+
+---@class ToyBoxSlotSnapshot
+---@field widget UWidget
+---@field padding FMargin?
+---@field size FSlateChildSize?
+---@field hAlign EHorizontalAlignment?
+---@field vAlign EVerticalAlignment?
+
+---@type ToyBoxDifficultyOption[]
+local DIFFICULTIES = {
+	{ label = "Easy", value = "1", mode = 1 },
+	{ label = "Normal", value = "2", mode = 2 },
+	{ label = "Hard", value = "3", mode = 3 },
+	{ label = "Extreme", value = "4", mode = 4 },
+}
+
+---@type table<ENeoL10NCode, ToyBoxDifficultyLabels>
+local LABELS_BY_LANG = {
+	[ENeoL10NCode.ZH_Hans] = {
+		title = "难度",
+		[1] = "简单",
+		[2] = "普通",
+		[3] = "困难",
+		[4] = "极难",
+	},
+	[ENeoL10NCode.ZH_Hant] = {
+		title = "難度",
+		[1] = "簡單",
+		[2] = "普通",
+		[3] = "困難",
+		[4] = "極難",
+	},
+	[ENeoL10NCode.EN] = {
+		title = "Difficulty",
+		[1] = "Easy",
+		[2] = "Normal",
+		[3] = "Hard",
+		[4] = "Extreme",
+	},
+}
+
+---@type table<string, EDifficultyMode>
+local LABEL_TO_MODE = {}
+for _, labels in pairs(LABELS_BY_LANG) do
+	for _, entry in ipairs(DIFFICULTIES) do
+		LABEL_TO_MODE[labels[entry.mode]] = entry.mode
+	end
+end
+
+---@type ToyBoxLog
+local log = function() end
+
+---@type boolean
+local othersHooksRegistered = false
+---@type boolean
+local configViewHooksRegistered = false
+---@type boolean
+local langHookRegistered = false
+---@type boolean
+local isSyncing = false
+
+---@type USaveManager?
+local cachedSaveManager = nil
+---@type UBPVE_HUD_Portrait_C?
+local cachedPortrait = nil
+---@type UBPMV_JHConfigOthers_C?
+local cachedOthersView = nil
+---@type UClass?
+local cachedItemClass = nil
+---@type UWidgetBlueprintLibrary?
+local cachedWidgetLib = nil
+---@type UKismetTextLibrary?
+local cachedTextLib = nil
+---@type UNeoUIL10NCenter?
+local cachedL10n = nil
+
+---@generic T
+---@param param RemoteUnrealParam<T>|T
+---@return T
+local function unwrapParam(param)
+	if type(param) == "userdata" then
+		---@cast param RemoteUnrealParam<any>
+		local ok, value = pcall(function()
+			return param:get()
+		end)
+		if ok then
+			return value
+		end
+	end
+	return param
+end
+
+---@param value string|FString|FText|FName|any
+---@return string
+local function toLuaString(value)
+	if type(value) == "string" then
+		return value
+	end
+	if type(value) == "userdata" then
+		local ok, str = pcall(function()
+			return value:ToString()
+		end)
+		if ok and type(str) == "string" then
+			return str
+		end
+	end
+	return tostring(value)
+end
+
+---@return USaveManager?
+local function getSaveManager()
+	if cachedSaveManager and cachedSaveManager:IsValid() then
+		return cachedSaveManager
+	end
+	local obj = FindFirstOf("SaveManager") --[[@as USaveManager?]]
+	if obj and obj:IsValid() then
+		cachedSaveManager = obj
+		return obj
+	end
+	cachedSaveManager = nil
+	return nil
+end
+
+---@return UBPVE_HUD_Portrait_C?
+local function getHudPortrait()
+	if cachedPortrait and cachedPortrait:IsValid() then
+		return cachedPortrait
+	end
+	local obj = FindFirstOf("BPVE_HUD_Portrait_C") --[[@as UBPVE_HUD_Portrait_C?]]
+	if obj and obj:IsValid() then
+		cachedPortrait = obj
+		return obj
+	end
+	cachedPortrait = nil
+	return nil
+end
+
+---@param mode integer
+local function refreshHudDifficultyIcon(mode)
+	local portrait = getHudPortrait()
+	if not portrait then
+		return
+	end
+	local ok, img = pcall(function()
+		return portrait.IMG_DifficultyMode
+	end)
+	if not ok or not img or not img:IsValid() then
+		return
+	end
+	pcall(function()
+		portrait:RenderDifficultyMode(img, mode - 1)
+	end)
+end
+
+---@return string
+local function getCurrentLevelName()
+	local world = UEHelpers.GetWorldContextObject()
+	if not world or not world:IsValid() then
+		return ""
+	end
+	local statics = UEHelpers.GetGameplayStatics()
+	if not statics or not statics:IsValid() then
+		return ""
+	end
+	local ok, name = pcall(function()
+		return statics:GetCurrentLevelName(world, true)
+	end)
+	if not ok or name == nil then
+		return ""
+	end
+	if type(name) == "string" then
+		return name
+	end
+	local okStr, str = pcall(function()
+		return name:ToString()
+	end)
+	if okStr and type(str) == "string" then
+		return str
+	end
+	return ""
+end
+
+---@return { label: string, value: string }[]
+function M.getDifficulties()
+	local out = {}
+	for i = 1, #DIFFICULTIES do
+		local entry = DIFFICULTIES[i]
+		out[i] = { label = entry.label, value = entry.value }
+	end
+	return out
+end
+
+---@return boolean
+function M.isSaveLoaded()
+	if not getSaveManager() then
+		return false
+	end
+	local levelName = getCurrentLevelName()
+	return levelName ~= "" and levelName ~= TITLE_MAP_NAME
+end
+
+---@return EDifficultyMode?
+function M.getCurrentDifficulty()
+	if not M.isSaveLoaded() then
+		return nil
+	end
+	local saveMgr = getSaveManager()
+	if not saveMgr then
+		return nil
+	end
+	local ok, mode = pcall(function()
+		return saveMgr:GetDifficultyMode()
+	end)
+	if not ok or type(mode) ~= "number" then
+		return nil
+	end
+	if mode == 0 then
+		return DEFAULT_DIFFICULTY
+	end
+	return mode
+end
+
+---@param mode EDifficultyMode|string
+---@return boolean
+function M.setDifficulty(mode)
+	local numMode = math.floor(tonumber(mode) or -1)
+	if numMode < MIN_DIFFICULTY or numMode > MAX_DIFFICULTY then
+		log("Invalid difficulty mode:", tostring(mode))
+		return false
+	end
+	if not M.isSaveLoaded() then
+		log("Cannot change difficulty: no save is loaded")
+		return false
+	end
+	local saveMgr = getSaveManager()
+	if not saveMgr then
+		log("Cannot change difficulty: SaveManager not found")
+		return false
+	end
+	local ok, err = pcall(function()
+		saveMgr:SetDifficultyMode(numMode)
+	end)
+	if not ok then
+		log("Failed to set difficulty:", tostring(err))
+		return false
+	end
+	refreshHudDifficultyIcon(numMode)
+	local label = DIFFICULTIES[numMode] and DIFFICULTIES[numMode].label or tostring(numMode)
+	log(string.format("Set difficulty to %s (%d)", label, numMode))
+	return true
+end
+
+---@return UClass?
+local function getVideoItemClass()
+	if cachedItemClass and cachedItemClass:IsValid() then
+		return cachedItemClass
+	end
+	local obj = StaticFindObject(VIDEO_ITEM_CLASS_PATH) --[[@as UClass?]]
+	if obj and obj:IsValid() then
+		cachedItemClass = obj
+		return obj
+	end
+	cachedItemClass = nil
+	return nil
+end
+
+---@return UWidgetBlueprintLibrary?
+local function getWidgetLib()
+	if cachedWidgetLib and cachedWidgetLib:IsValid() then
+		return cachedWidgetLib
+	end
+	local obj = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") --[[@as UWidgetBlueprintLibrary?]]
+	if obj and obj:IsValid() then
+		cachedWidgetLib = obj
+		return obj
+	end
+	cachedWidgetLib = nil
+	return nil
+end
+
+---@return UKismetTextLibrary?
+local function getTextLib()
+	if cachedTextLib and cachedTextLib:IsValid() then
+		return cachedTextLib
+	end
+	local obj = StaticFindObject("/Script/Engine.Default__KismetTextLibrary") --[[@as UKismetTextLibrary?]]
+	if obj and obj:IsValid() then
+		cachedTextLib = obj
+		return obj
+	end
+	cachedTextLib = nil
+	return nil
+end
+
+---@return UNeoUIL10NCenter?
+local function getL10nCenter()
+	if cachedL10n and cachedL10n:IsValid() then
+		return cachedL10n
+	end
+	local obj = StaticFindObject("/Script/NeoUI.Default__NeoUIL10NCenter") --[[@as UNeoUIL10NCenter?]]
+	if obj and obj:IsValid() then
+		cachedL10n = obj
+		return obj
+	end
+	cachedL10n = nil
+	return nil
+end
+
+---@return ENeoL10NCode
+local function getCurrentLangCode()
+	local l10n = getL10nCenter()
+	if l10n then
+		local ok, code = pcall(function()
+			return l10n:L10N_CurLanCode()
+		end)
+		if ok and code ~= nil then
+			return code
+		end
+	end
+	return ENeoL10NCode.EN
+end
+
+---@return ToyBoxDifficultyLabels
+local function getLabels()
+	local langCode = getCurrentLangCode()
+	return LABELS_BY_LANG[langCode] or LABELS_BY_LANG[ENeoL10NCode.EN]
+end
+
+---@param othersView UBPMV_JHConfigOthers_C
+---@return UWidget?
+local function findFirstNativeLine(othersView)
+	local candidates = {
+		othersView.Line0,
+		othersView.Line1,
+		othersView.Line2,
+		othersView.Line3,
+		othersView.Line4,
+		othersView.Line5,
+	}
+	for i = 1, #candidates do
+		local line = candidates[i]
+		if line and line:IsValid() then
+			return line
+		end
+	end
+	return nil
+end
+
+---@param verticalBox UVerticalBox
+---@return UBPVE_JHConfigVideoItem2_C?
+local function findDifficultyItem(verticalBox)
+	local count = verticalBox:GetChildrenCount()
+	---@cast count integer
+	for i = 0, count - 1 do
+		local child = verticalBox:GetChildAt(i)
+		if child and child:IsValid() then
+			---@cast child UBPVE_JHConfigVideoItem2_C
+			local ok, matches = pcall(function()
+				return child.CategoryId == CUSTOM_CATEGORY_ID and child.LineId == DIFFICULTY_LINE_ID
+			end)
+			if ok and matches then
+				return child
+			end
+		end
+	end
+	return nil
+end
+
+---@param child UWidget
+---@return ToyBoxSlotSnapshot
+local function snapshotChildSlot(child)
+	---@type ToyBoxSlotSnapshot
+	local snap = { widget = child }
+	local ok, slot = pcall(function()
+		return child.Slot
+	end)
+	if not ok or not slot or not slot:IsValid() then
+		return snap
+	end
+	---@cast slot UVerticalBoxSlot
+	local okPad, p = pcall(function()
+		local pad = slot.Padding
+		return { Left = pad.Left, Top = pad.Top, Right = pad.Right, Bottom = pad.Bottom }
+	end)
+	if okPad then
+		snap.padding = p
+	end
+	local okSize, sz = pcall(function()
+		local s = slot.Size
+		return { Value = s.Value, SizeRule = s.SizeRule }
+	end)
+	if okSize then
+		snap.size = sz
+	end
+	local okH, h = pcall(function()
+		return slot.HorizontalAlignment
+	end)
+	if okH then
+		snap.hAlign = h
+	end
+	local okV, v = pcall(function()
+		return slot.VerticalAlignment
+	end)
+	if okV then
+		snap.vAlign = v
+	end
+	return snap
+end
+
+---@param slot UVerticalBoxSlot?
+---@param snap ToyBoxSlotSnapshot
+local function applySlotSnapshot(slot, snap)
+	if not slot or not slot:IsValid() then
+		return
+	end
+	if snap.padding then
+		pcall(function()
+			slot:SetPadding(snap.padding)
+		end)
+	end
+	if snap.size then
+		pcall(function()
+			slot:SetSize(snap.size)
+		end)
+	end
+	if snap.hAlign ~= nil then
+		pcall(function()
+			slot:SetHorizontalAlignment(snap.hAlign)
+		end)
+	end
+	if snap.vAlign ~= nil then
+		pcall(function()
+			slot:SetVerticalAlignment(snap.vAlign)
+		end)
+	end
+end
+
+---@param parentBox UVerticalBox
+---@param item UBPVE_JHConfigVideoItem2_C
+local function ensureItemAtTop(parentBox, item)
+	local count = parentBox:GetChildrenCount()
+	---@cast count integer
+	if count > 0 then
+		local first = parentBox:GetChildAt(0)
+		if first and first:IsValid() and first:GetAddress() == item:GetAddress() then
+			return
+		end
+	end
+
+	---@type ToyBoxSlotSnapshot[]
+	local existing = {}
+	local itemAddr = item:GetAddress()
+	for i = 0, count - 1 do
+		local child = parentBox:GetChildAt(i)
+		if child and child:IsValid() and child:GetAddress() ~= itemAddr then
+			existing[#existing + 1] = snapshotChildSlot(child)
+		end
+	end
+
+	parentBox:ClearChildren()
+
+	local diffSlot = parentBox:AddChildToVerticalBox(item) --[[@as UVerticalBoxSlot?]]
+	if diffSlot and diffSlot:IsValid() then
+		diffSlot:SetPadding({ Left = 0.0, Top = 0.0, Right = 0.0, Bottom = ROW_BOTTOM_PADDING })
+	end
+
+	for i = 1, #existing do
+		local snap = existing[i]
+		local slot = parentBox:AddChildToVerticalBox(snap.widget) --[[@as UVerticalBoxSlot?]]
+		applySlotSnapshot(slot, snap)
+	end
+end
+
+---@param item UBPVE_JHConfigVideoItem2_C
+local function syncDifficultyItem(item)
+	local cb = item.CB_Main
+	if not cb or not cb:IsValid() then
+		return
+	end
+
+	local labels = getLabels()
+	local currentMode = M.getCurrentDifficulty() or DEFAULT_DIFFICULTY
+	local currentLabel = labels[currentMode] or labels[DEFAULT_DIFFICULTY]
+
+	local textLib = getTextLib()
+	if textLib and item.TXT_Title and item.TXT_Title:IsValid() then
+		-- UE4SS accepts Lua strings for FString parameters at runtime.
+		---@diagnostic disable-next-line: param-type-mismatch
+		local titleText = textLib:Conv_StringToText(labels.title)
+		---@cast titleText FText
+		item.TXT_Title:SetText(titleText)
+	end
+
+	isSyncing = true
+	local ok, err = pcall(function()
+		local needsRebuild = cb:GetOptionCount() ~= #DIFFICULTIES
+		if not needsRebuild then
+			for i = 1, #DIFFICULTIES do
+				local entry = DIFFICULTIES[i]
+				if toLuaString(cb:GetOptionAtIndex(i - 1)) ~= labels[entry.mode] then
+					needsRebuild = true
+					break
+				end
+			end
+		end
+
+		if needsRebuild then
+			cb:ClearOptions()
+			for i = 1, #DIFFICULTIES do
+				local entry = DIFFICULTIES[i]
+				---@diagnostic disable-next-line: param-type-mismatch
+				cb:AddOption(labels[entry.mode])
+			end
+		end
+
+		---@diagnostic disable-next-line: param-type-mismatch
+		cb:SetSelectedOption(currentLabel)
+	end)
+	isSyncing = false
+
+	if not ok then
+		log("Failed to sync Difficulty dropdown:", tostring(err))
+	end
+end
+
+---@param othersView UBPMV_JHConfigOthers_C?
+local function injectOrSync(othersView)
+	if not othersView or not othersView:IsValid() then
+		return
+	end
+	cachedOthersView = othersView
+
+	local firstLine = findFirstNativeLine(othersView)
+	if not firstLine then
+		return
+	end
+
+	local parentBox = firstLine:GetParent()
+	if not parentBox or not parentBox:IsValid() then
+		return
+	end
+	---@cast parentBox UVerticalBox
+
+	local item = findDifficultyItem(parentBox)
+	if not M.isSaveLoaded() then
+		if item then
+			item:SetVisibility(ESlateVisibility.Collapsed)
+			pcall(function()
+				firstLine:SetNavigationRuleBase(EUINavigation.Up, EUINavigationRule.Stop)
+			end)
+		end
+		return
+	end
+
+	if not item then
+		local itemClass = getVideoItemClass()
+		local widgetLib = getWidgetLib()
+		if not itemClass or not widgetLib then
+			log("Difficulty dropdown dependencies not loaded.")
+			return
+		end
+		local owningPlayer = othersView:GetOwningPlayer() --[[@as APlayerController]]
+		item = widgetLib:Create(othersView, itemClass, owningPlayer) --[[@as UBPVE_JHConfigVideoItem2_C?]]
+		if not item or not item:IsValid() then
+			log("Failed to create Difficulty item widget.")
+			return
+		end
+
+		item.CategoryId = CUSTOM_CATEGORY_ID
+		item.LineId = DIFFICULTY_LINE_ID
+		ensureItemAtTop(parentBox, item)
+		log("Added Difficulty dropdown to Others settings tab.")
+	else
+		ensureItemAtTop(parentBox, item)
+		item:SetVisibility(ESlateVisibility.Visible)
+	end
+
+	syncDifficultyItem(item)
+
+	pcall(function()
+		item:SetNavigationRuleBase(EUINavigation.Up, EUINavigationRule.Stop)
+		item:SetNavigationRuleBase(EUINavigation.Left, EUINavigationRule.Stop)
+		item:SetNavigationRuleBase(EUINavigation.Right, EUINavigationRule.Stop)
+		item:SetNavigationRuleExplicit(EUINavigation.Down, firstLine)
+		firstLine:SetNavigationRuleExplicit(EUINavigation.Up, item)
+	end)
+end
+
+local function syncCachedView()
+	if not cachedOthersView or not cachedOthersView:IsValid() then
+		cachedOthersView = FindFirstOf("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
+	end
+	if not cachedOthersView or not cachedOthersView:IsValid() then
+		return
+	end
+	local ok, err = pcall(injectOrSync, cachedOthersView)
+	if not ok then
+		log("Failed to sync Others settings view:", tostring(err))
+	end
+end
+
+---@return boolean
+local function ensureLangHookRegistered()
+	if langHookRegistered then
+		return true
+	end
+	local fn = StaticFindObject(L10N_UPDATE_FN)
+	if not fn or not fn:IsValid() then
+		return false
+	end
+	-- UE4SS supports a 3rd post-hook callback for native UFunctions; Types.lua only declares 2 args.
+	---@diagnostic disable-next-line: redundant-parameter
+	RegisterHook(L10N_UPDATE_FN, function() end, function()
+		ExecuteInGameThread(syncCachedView)
+	end)
+	langHookRegistered = true
+	return true
+end
+
+---@return boolean
+local function ensureConfigViewHooksRegistered()
+	if configViewHooksRegistered then
+		return true
+	end
+	local showFn = StaticFindObject(CONFIG_VIEW_SHOW_FN)
+	local tabFn = StaticFindObject(CONFIG_VIEW_TAB_SYNC_FN)
+	if not showFn or not showFn:IsValid() or not tabFn or not tabFn:IsValid() then
+		return false
+	end
+
+	RegisterHook(CONFIG_VIEW_SHOW_FN, function()
+		ExecuteInGameThread(syncCachedView)
+	end)
+
+	---@param _ RemoteUnrealParam<UBPMV_ConfigView2_C>|UBPMV_ConfigView2_C
+	---@param TabIndex RemoteUnrealParam<integer>|integer
+	RegisterHook(CONFIG_VIEW_TAB_SYNC_FN, function(_, TabIndex)
+		if unwrapParam(TabIndex) == OTHERS_TAB_INDEX then
+			ExecuteInGameThread(syncCachedView)
+		end
+	end)
+
+	configViewHooksRegistered = true
+	return true
+end
+
+---@return boolean
+local function ensureOthersHooksRegistered()
+	if othersHooksRegistered then
+		return true
+	end
+	local constructFn = StaticFindObject(OTHERS_VIEW_CONSTRUCT_FN)
+	local selectionFn = StaticFindObject(VIDEO_ITEM_SELECTION_FN)
+	if not constructFn or not constructFn:IsValid() or not selectionFn or not selectionFn:IsValid() then
+		return false
+	end
+
+	---@param Context RemoteUnrealParam<UBPMV_JHConfigOthers_C>|UBPMV_JHConfigOthers_C
+	RegisterHook(OTHERS_VIEW_CONSTRUCT_FN, function(Context)
+		local othersView = unwrapParam(Context)
+		local ok, err = pcall(injectOrSync, othersView)
+		if not ok then
+			log("Construct hook error:", tostring(err))
+		end
+	end)
+
+	---@param Context RemoteUnrealParam<UBPVE_JHConfigVideoItem2_C>|UBPVE_JHConfigVideoItem2_C
+	---@param SelectedItem RemoteUnrealParam<FString>|FString
+	---@param SelectionType RemoteUnrealParam<ESelectInfo>|ESelectInfo
+	RegisterHook(VIDEO_ITEM_SELECTION_FN, function(Context, SelectedItem, SelectionType)
+		if isSyncing then
+			return
+		end
+		local item = unwrapParam(Context)
+		if not item or not item:IsValid() then
+			return
+		end
+		local okId, matches = pcall(function()
+			return item.CategoryId == CUSTOM_CATEGORY_ID and item.LineId == DIFFICULTY_LINE_ID
+		end)
+		if not okId or not matches then
+			return
+		end
+		if unwrapParam(SelectionType) == ESelectInfo.Direct then
+			return
+		end
+		local selectedLabel = toLuaString(unwrapParam(SelectedItem))
+		local mode = LABEL_TO_MODE[selectedLabel]
+		if not mode then
+			return
+		end
+		M.setDifficulty(mode)
+		syncDifficultyItem(item)
+	end)
+
+	othersHooksRegistered = true
+	log("Registered Others settings hooks.")
+	return true
+end
+
+---@return boolean
+local function ensureHooksRegistered()
+	ensureLangHookRegistered()
+	ensureConfigViewHooksRegistered()
+	return ensureOthersHooksRegistered()
+end
+
+---@param logger ToyBoxLog
+function M.enable(logger)
+	log = logger
+
+	-- Keep listener active in case BPMV_JHConfigOthers_C is recreated across map/UI reloads.
+	-- UE4SS passes the constructed object to NotifyOnNewObject; Types.lua types Callback as fun().
+	---@param obj UBPMV_JHConfigOthers_C
+	---@diagnostic disable-next-line: redundant-parameter
+	NotifyOnNewObject("/Script/JH.JHNeoUIConfig_OthersView", function(obj)
+		ExecuteInGameThread(function()
+			ensureHooksRegistered()
+			local ok, err = pcall(injectOrSync, obj)
+			if not ok then
+				log("NotifyOnNewObject error:", tostring(err))
+			end
+		end)
+	end)
+
+	ExecuteInGameThread(function()
+		if ensureHooksRegistered() then
+			syncCachedView()
+		end
+	end)
+
+	log("Initialized difficulty dropdown tweak.")
+end
+
+return M

@@ -36,4 +36,7 @@ return {
 	-- When true, consulting costs 0 Martial Points (similar to the positive effect of Effortless
 	-- Mastery quirk).
 	noConsultCost = false,
+
+	-- When true, adds a Difficulty dropdown to the top of Settings -> Others when a save is loaded.
+	difficultySwitcher = true,
 }

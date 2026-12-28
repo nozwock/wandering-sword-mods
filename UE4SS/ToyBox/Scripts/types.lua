@@ -10,6 +10,7 @@
 ---@field guaranteedDrops boolean
 ---@field noLifeSkillCosts boolean
 ---@field noConsultCost boolean
+---@field difficultySwitcher boolean
 
 ---@alias ToyBoxLog fun(...: any)
 
