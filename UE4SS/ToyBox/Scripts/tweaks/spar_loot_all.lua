@@ -1,30 +1,11 @@
+local safeRegisterHook = require("utils").safeRegisterHook
+
 local M = {}
 
 -- Player NPCId (matches native global at .rdata VA 0x1442847ac).
 local PLAYER_NPC_ID = 0
 -- Safety cap per item stack when transferring stackable items via SwapNPCItemSpec.
 local MAX_STACK_TRANSFER = 999
-
----@param funcPath string
----@param preFn fun(...: RemoteUnrealParam): any
----@param postFn (fun(...: RemoteUnrealParam): any)?
----@param log ToyBoxLog
----@return boolean
-local function safeRegisterHook(funcPath, preFn, postFn, log)
-	local ok, err = pcall(function()
-		if postFn then
-			-- ue4ss/Mods/shared/Types.lua omits optional 3rd post-hook parameter.
-			---@diagnostic disable-next-line: redundant-parameter
-			RegisterHook(funcPath, preFn, postFn)
-		else
-			RegisterHook(funcPath, preFn)
-		end
-	end)
-	if not ok then
-		log("Warning: failed to register hook for", funcPath, "-", err)
-	end
-	return ok
-end
 
 ---@param npcId int32
 ---@return UTeamInfo?

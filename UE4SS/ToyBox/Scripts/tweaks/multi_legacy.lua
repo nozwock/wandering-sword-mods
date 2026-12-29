@@ -1,4 +1,5 @@
 local ObjectCache = require("object_cache")
+local safeRegisterHook = require("utils").safeRegisterHook
 
 local M = {}
 
@@ -23,27 +24,6 @@ local function registerCustomIntProp(classPath, propName, offset)
 		})
 	end)
 	return ok, err
-end
-
----@param funcPath string
----@param preFn fun(...: RemoteUnrealParam): any
----@param postFn (fun(...: RemoteUnrealParam): any)?
----@param log ToyBoxLog
----@return boolean
-local function safeRegisterHook(funcPath, preFn, postFn, log)
-	local ok, err = pcall(function()
-		if postFn then
-			-- ue4ss/Mods/shared/Types.lua omits RegisterHook's optional 3rd post-hook parameter.
-			---@diagnostic disable-next-line: redundant-parameter
-			RegisterHook(funcPath, preFn, postFn)
-		else
-			RegisterHook(funcPath, preFn)
-		end
-	end)
-	if not ok then
-		log("Warning: failed to register hook for", funcPath, "-", err)
-	end
-	return ok
 end
 
 ---@param selectedIds table<int32, boolean>

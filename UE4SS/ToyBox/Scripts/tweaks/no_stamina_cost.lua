@@ -1,3 +1,5 @@
+local safeRegisterHook = require("utils").safeRegisterHook
+
 local M = {}
 
 -- EActionType::CAttr (4) / EActionType::CBAttr (9)
@@ -9,27 +11,6 @@ local PROPERTY_TYPE_JINGLI = 44
 local PLAYER_NPC_ID = 0
 -- Highest hardcoded Consult stamina check (0x144062298 = 60.0 without trait 0x19a2e).
 local MIN_CONSULT_JINGLI = 60.0
-
----@param funcPath string
----@param preFn fun(...: RemoteUnrealParam): any
----@param postFn (fun(...: RemoteUnrealParam): any)?
----@param log ToyBoxLog
----@return boolean
-local function safeRegisterHook(funcPath, preFn, postFn, log)
-	local ok, err = pcall(function()
-		if postFn then
-			-- ue4ss/Mods/shared/Types.lua omits optional 3rd post-hook parameter.
-			---@diagnostic disable-next-line: redundant-parameter
-			RegisterHook(funcPath, preFn, postFn)
-		else
-			RegisterHook(funcPath, preFn)
-		end
-	end)
-	if not ok then
-		log("Warning: failed to register hook for", funcPath, "-", err)
-	end
-	return ok
-end
 
 ---@return UTeamInfo?
 local function getPlayerTeamInfo()

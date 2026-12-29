@@ -1,4 +1,5 @@
 local objectCache = require("object_cache")
+local safeRegisterHook = require("utils").safeRegisterHook
 
 local M = {}
 
@@ -6,21 +7,6 @@ local ON_SELECTED_TURN_MODE_FN = "/Script/JH.AsyncTaskChangeFightMap:OnSelectedT
 local BATTLE_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Battle/BPMV_JHBattleModule.BPMV_JHBattleModule_C"
 local BATTLE_VIEW_VISUAL_SHOW_FN = BATTLE_VIEW_CLASS_PATH .. ":EVT_VisualShow"
 local BATTLE_VIEW_UPDATE_AUTO_FN = BATTLE_VIEW_CLASS_PATH .. ":EVT_UpdateAutoBattleBtnStatus"
-
----@param funcPath string
----@param preFn fun(...: any): any
----@param log ToyBoxLog
----@return boolean
-local function safeRegisterHook(funcPath, preFn, log)
-	local ok, err = pcall(function()
-		RegisterHook(funcPath, preFn)
-	end)
-	if not ok then
-		log(string.format("Failed to hook %s: %s", funcPath, tostring(err)))
-		return false
-	end
-	return true
-end
 
 ---@param log ToyBoxLog
 ---@param mode ToyBoxBattleAutoMode
@@ -76,8 +62,8 @@ function M.enable(log, mode)
 			end
 		end
 
-		local okShow = safeRegisterHook(BATTLE_VIEW_VISUAL_SHOW_FN, onBattleViewEvent, log)
-		local okUpdate = safeRegisterHook(BATTLE_VIEW_UPDATE_AUTO_FN, onBattleViewEvent, log)
+		local okShow = safeRegisterHook(BATTLE_VIEW_VISUAL_SHOW_FN, onBattleViewEvent, nil, log)
+		local okUpdate = safeRegisterHook(BATTLE_VIEW_UPDATE_AUTO_FN, onBattleViewEvent, nil, log)
 		if okShow or okUpdate then
 			hookedBattleView = true
 			return true
@@ -97,7 +83,7 @@ function M.enable(log, mode)
 	if mode == "manualOnStory" then
 		-- OnSelectedTurnMode is bound via AddDynamic when the Turn-based / Real-time story battle
 		-- prompt is shown, regardless of which option (0 = Turn-based, 1 = Real-time) the player picks.
-		safeRegisterHook(ON_SELECTED_TURN_MODE_FN, onBeforeBattle, log)
+		safeRegisterHook(ON_SELECTED_TURN_MODE_FN, onBeforeBattle, nil, log)
 	else
 		-- AFightManager is the base class for every battle manager (story, encounter, spar, arena, tower).
 		NotifyOnNewObject("/Script/JH.FightManager", onBeforeBattle)
