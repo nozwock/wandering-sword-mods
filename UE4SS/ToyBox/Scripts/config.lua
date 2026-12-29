@@ -33,6 +33,9 @@ return {
 	-- Kept at 1 instead of 0 due to bugs in the game; working around them would overcomplicate the tweak.
 	noLifeSkillCosts = false,
 
+	-- When true, removes material requirements from Alchemy, Cooking, and Fusion recipes.
+	noCraftMaterials = false,
+
 	-- When true, consulting costs 0 Martial Points (similar to the positive effect of Effortless
 	-- Mastery quirk).
 	noConsultCost = false,

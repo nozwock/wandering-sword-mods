@@ -16,6 +16,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
 - `maxCraftRolls`: (default `true`) Newly crafted or granted equipment gets maximum stat rolls and extra effects (similar to the positive effect of Blessed Craftsmanship).
 - `guaranteedDrops`: (default `true`) Defeated enemies are guaranteed to drop items (similar to the positive effect of Fated Spoils).
 - `noLifeSkillCosts`: (default `false`) Reduces Alchemy, Cooking, Fusion, and Disassemble costs to `1` coin (similar to the positive effect of Boundless Abundance). Kept at `1` instead of `0` due to bugs in the game that would overcomplicate the tweak to work around.
+- `noCraftMaterials`: (default `false`) Removes material requirements from Alchemy, Cooking, and Fusion recipes.
 - `noConsultCost`: (default `false`) Consulting costs `0` Martial Points (similar to the positive effect of Effortless Mastery).
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
 

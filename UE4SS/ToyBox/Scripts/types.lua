@@ -9,6 +9,7 @@
 ---@field maxCraftRolls boolean
 ---@field guaranteedDrops boolean
 ---@field noLifeSkillCosts boolean
+---@field noCraftMaterials boolean
 ---@field noConsultCost boolean
 ---@field difficultySwitcher boolean
 
