@@ -660,21 +660,12 @@ function M.enable(log, config)
 		function(Obj)
 			ObjectCache.set("BPMV_NGP_Departure_C", Obj)
 			ensureViewHooks()
-			-- ExecuteWithDelay will be deprecated in v5.x.x
-			ExecuteWithDelay(50, function()
-				ExecuteInGameThread(function()
-					ensureSelectAllButton()
-				end)
-			end)
+			ExecuteInGameThreadWithDelay(50, ensureSelectAllButton)
 		end
 	)
 
 	safeRegisterHook("/Script/JH.DomainUtil_NGP:OpenNGPModule", function() end, function()
-		ExecuteWithDelay(50, function()
-			ExecuteInGameThread(function()
-				ensureSelectAllButton()
-			end)
-		end)
+		ExecuteInGameThreadWithDelay(50, ensureSelectAllButton)
 	end, log)
 
 	---@param group integer?

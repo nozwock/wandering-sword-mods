@@ -124,11 +124,7 @@ end
 ---@param delayMs integer?
 local function scheduleZeroDisplayedCosts(delayMs)
 	if delayMs and delayMs > 0 then
-		ExecuteWithDelay(delayMs, function()
-			ExecuteInGameThread(function()
-				zeroDisplayedCostTexts()
-			end)
-		end)
+		ExecuteInGameThreadWithDelay(delayMs, zeroDisplayedCostTexts)
 	else
 		ExecuteInGameThread(function()
 			zeroDisplayedCostTexts()
