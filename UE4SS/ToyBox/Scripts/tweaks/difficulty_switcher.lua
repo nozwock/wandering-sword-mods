@@ -604,6 +604,122 @@ local function collectTeamNpcIds()
 	return ids
 end
 
+local LOG2_E = 1.4426950408889634 -- 0x1456ed654 (0x3fb8aa3b)
+
+---@param x number
+---@param exp number
+---@return number
+local function safePow(x, exp)
+	if x <= 0 then
+		return 0
+	end
+	return x ^ exp
+end
+
+---@param x number
+---@return number
+local function calcTurnRate(x)
+	if x <= 0 then
+		return 0
+	end
+	return math.log(x) * LOG2_E * 70.0
+end
+
+---@param x number
+---@return number
+local function calcActionPoint(x)
+	return safePow(0.4 * x, 0.2) + 2.0
+end
+
+-- Exact GE_Derived additive MMC formulas (0x140f8b6c0..0x140f8e180).
+-- Only CurrentValue is adjusted here because GE_Derived is an Infinite GameplayEffect;
+-- leaving BaseValue untouched avoids double-counting when combat ASC re-evaluates it.
+---@type { source: string, target: string, calc: fun(x: number): number }[]
+local DERIVED_ATTR_DELTAS = {
+	{
+		source = "Constitution",
+		target = "MaxHealth",
+		calc = function(n)
+			return 25.0 * n
+		end,
+	},
+	{
+		source = "NeiLi",
+		target = "MaxMana",
+		calc = function(n)
+			return 30.0 * n
+		end,
+	},
+	{
+		source = "Strength",
+		target = "AttackPower",
+		calc = function(n)
+			return 5.0 * safePow(n, 0.9)
+		end,
+	},
+	{
+		source = "Constitution",
+		target = "Defense",
+		calc = function(n)
+			return 3.0 * n
+		end,
+	},
+	{
+		source = "Strength",
+		target = "Crit",
+		calc = function(n)
+			return safePow(n, 0.6)
+		end,
+	},
+	{
+		source = "Agility",
+		target = "Dodge",
+		calc = function(n)
+			return safePow(n, 0.4)
+		end,
+	},
+	{ source = "NeiLi", target = "TurnRate", calc = calcTurnRate },
+	{ source = "Agility", target = "ActionPoint", calc = calcActionPoint },
+}
+
+---@param attrSet UJHAttributeSet
+---@param oldCore table<string, number>
+---@param newCore table<string, number>
+local function applyDerivedStatDeltas(attrSet, oldCore, newCore)
+	for i = 1, #DERIVED_ATTR_DELTAS do
+		local d = DERIVED_ATTR_DELTAS[i]
+		local oldSrc = oldCore[d.source]
+		local newSrc = newCore[d.source]
+		if type(oldSrc) == "number" and type(newSrc) == "number" and oldSrc ~= newSrc then
+			local delta = d.calc(newSrc) - d.calc(oldSrc)
+			if delta ~= 0 then
+				pcall(function()
+					local target = attrSet[d.target]
+					if not target or type(target.CurrentValue) ~= "number" then
+						return
+					end
+					local oldCur = target.CurrentValue
+					local newCur = oldCur + delta
+					target.CurrentValue = newCur
+
+					-- Keep Health/Mana synced with MaxHealth/MaxMana when full (or clamped when below).
+					local poolName = d.target == "MaxHealth" and "Health" or (d.target == "MaxMana" and "Mana" or nil)
+					if poolName then
+						local pool = attrSet[poolName]
+						if pool and type(pool.CurrentValue) == "number" then
+							if math.abs(pool.CurrentValue - oldCur) <= 0.5 then
+								pool.CurrentValue = newCur
+							elseif pool.CurrentValue > newCur then
+								pool.CurrentValue = newCur
+							end
+						end
+					end
+				end)
+			end
+		end
+	end
+end
+
 ---@param oldMode integer
 ---@param newMode integer
 local function rescaleCachedNPCs(oldMode, newMode)
@@ -665,6 +781,11 @@ local function rescaleCachedNPCs(oldMode, newMode)
 				end
 			end
 
+			---@type table<string, number>
+			local oldCore = {}
+			---@type table<string, number>
+			local newCore = {}
+
 			for i = 1, #SCALED_ATTR_FIELDS do
 				local entry = SCALED_ATTR_FIELDS[i]
 				local fieldName = isElite and entry.eliteSpec or entry.spec
@@ -678,13 +799,18 @@ local function rescaleCachedNPCs(oldMode, newMode)
 						end
 						local curBase = attr.BaseValue
 						local curVal = attr.CurrentValue
+						if entry.base and type(curVal) == "number" then
+							oldCore[entry.attr] = curVal
+						end
 						if entry.base and row and type(row[entry.base]) == "number" then
 							local delta = row[entry.base] * (newMult - oldMult)
 							if type(curBase) == "number" then
 								attr.BaseValue = curBase + delta
 							end
 							if type(curVal) == "number" then
-								attr.CurrentValue = curVal + delta
+								local nextVal = curVal + delta
+								attr.CurrentValue = nextVal
+								newCore[entry.attr] = nextVal
 							end
 						else
 							local ratio = newMult / oldMult
@@ -692,12 +818,20 @@ local function rescaleCachedNPCs(oldMode, newMode)
 								attr.BaseValue = curBase * ratio
 							end
 							if type(curVal) == "number" then
-								attr.CurrentValue = curVal * ratio
+								local nextVal = curVal * ratio
+								attr.CurrentValue = nextVal
+								if entry.base then
+									newCore[entry.attr] = nextVal
+								end
 							end
 						end
 					end)
 				end
 			end
+
+			-- Practically only for visual purposes (e.g. Observe UI): battle and save/load
+			-- recalculate derived stats from the core attributes via GE_Derived anyway.
+			applyDerivedStatDeltas(attrSet, oldCore, newCore)
 
 			local jmpField = isElite and "JingMaiPoint_Elite" or "JingMaiPoint"
 			local oldJmp = oldSpec[jmpField]
