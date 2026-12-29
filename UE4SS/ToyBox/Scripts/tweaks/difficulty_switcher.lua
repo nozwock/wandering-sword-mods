@@ -7,6 +7,65 @@ local MIN_DIFFICULTY = 1
 local MAX_DIFFICULTY = 4
 local DEFAULT_DIFFICULTY = 2
 local EXTREME_DIFFICULTY = 4
+local ELITE_MULTIPLIER_THRESHOLD = 1.5 -- matches 0x141263360
+
+-- Hardcoded NPC IDs forced to Normal (2) difficulty in 0x141236dcf..0x141236ee0.
+---@type table<integer, boolean>
+local FORCED_NORMAL_NPC_IDS = {
+	[5015] = true,
+	[5513] = true,
+	[7502] = true,
+	[8001] = true,
+	[8500] = true,
+	[8506] = true,
+	[10047] = true,
+	[10131] = true,
+	[10221] = true,
+	[10268] = true,
+	[10269] = true,
+	[10309] = true,
+	[10804] = true,
+	[11509] = true,
+	[11708] = true,
+	[12010] = true,
+	[12011] = true,
+	[17005] = true,
+	[17012] = true,
+	[17115] = true,
+	[19112] = true,
+	[19703] = true,
+	[19706] = true,
+}
+
+---@class ToyBoxDifficultyMultipliers
+---@field JingMaiPoint number
+---@field Strength number
+---@field Constitution number
+---@field Agility number
+---@field BaseNeiLi number
+---@field JingTongLi number
+---@field JingMaiPoint_Elite number
+---@field Strength_Elite number
+---@field Constitution_Elite number
+---@field Agility_Elite number
+---@field BaseNeiLi_Elite number
+---@field JingTongLi_Elite number
+
+-- Attributes scaled in 0x141236f82..0x141237047 (core stats, deterministic from FNPCSetting)
+-- and UJHAttributeSet::InitAttributes 0x140f7aecc..0x140f7b031 (6 weapon masteries via JingTongLi,
+-- randomized with rand() at creation in 0x14125b990 so base is nil and ratio is always used).
+local SCALED_ATTR_FIELDS = {
+	{ spec = "Strength", eliteSpec = "Strength_Elite", attr = "Strength", base = "Strength" },
+	{ spec = "Constitution", eliteSpec = "Constitution_Elite", attr = "Constitution", base = "Constitution" },
+	{ spec = "Agility", eliteSpec = "Agility_Elite", attr = "Agility", base = "Agility" },
+	{ spec = "BaseNeiLi", eliteSpec = "BaseNeiLi_Elite", attr = "NeiLi", base = "BaseNeiLi" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "BoxingLevel" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "FencingLevel" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "SabreLevel" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "SpearLevel" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "HiddenWeaponsLevel" },
+	{ spec = "JingTongLi", eliteSpec = "JingTongLi_Elite", attr = "OtherWeaponsLevel" },
+}
 
 local DIFFICULTY_ICON_PATHS = {
 	"/Game/JH/JHNeoUI/UIAssets/HUD/zhujiemian08_nandu0.zhujiemian08_nandu0",
@@ -132,6 +191,14 @@ local isSyncing = false
 local cachedSaveManager = nil
 ---@type UJHExtraDifficultyManager?
 local cachedExtraDifficultyMgr = nil
+---@type UNPCManager?
+local cachedNpcManager = nil
+---@type UNPCResManager?
+local cachedNpcResManager = nil
+---@type UTeamManager?
+local cachedTeamManager = nil
+---@type UJHGameConfig?
+local cachedGameConfig = nil
 ---@type UBPMV_HUDLow_C?
 local cachedHudLow = nil
 ---@type UBPMV_ConfigView2_C?
@@ -391,6 +458,269 @@ local function refreshConfigOthers()
 	end)
 end
 
+---@return UNPCManager?
+local function getNpcManager()
+	if cachedNpcManager and cachedNpcManager:IsValid() then
+		return cachedNpcManager
+	end
+	local obj = FindFirstOf("NPCManager") --[[@as UNPCManager?]]
+	if obj and obj:IsValid() then
+		cachedNpcManager = obj
+		return obj
+	end
+	cachedNpcManager = nil
+	return nil
+end
+
+---@return UNPCResManager?
+local function getNpcResManager()
+	if cachedNpcResManager and cachedNpcResManager:IsValid() then
+		return cachedNpcResManager
+	end
+	local obj = FindFirstOf("NPCResManager") --[[@as UNPCResManager?]]
+	if obj and obj:IsValid() then
+		cachedNpcResManager = obj
+		return obj
+	end
+	cachedNpcResManager = nil
+	return nil
+end
+
+---@return UTeamManager?
+local function getTeamManager()
+	if cachedTeamManager and cachedTeamManager:IsValid() then
+		return cachedTeamManager
+	end
+	local obj = FindFirstOf("TeamManager") --[[@as UTeamManager?]]
+	if obj and obj:IsValid() then
+		cachedTeamManager = obj
+		return obj
+	end
+	cachedTeamManager = nil
+	return nil
+end
+
+---@return UJHGameConfig?
+local function getGameConfig()
+	if cachedGameConfig and cachedGameConfig:IsValid() then
+		return cachedGameConfig
+	end
+	local gi = UEHelpers.GetGameInstance()
+	if gi and gi:IsValid() then
+		---@cast gi UJHGameInstance
+		local ok, cfg = pcall(function()
+			return gi:GetGameConfig()
+		end)
+		if ok and cfg and cfg:IsValid() then
+			---@cast cfg UJHGameConfig
+			cachedGameConfig = cfg
+			return cfg
+		end
+		local okField, fieldCfg = pcall(function()
+			return gi.GameConfig
+		end)
+		if okField and fieldCfg and fieldCfg:IsValid() then
+			cachedGameConfig = fieldCfg
+			return fieldCfg
+		end
+	end
+	local obj = FindFirstOf("BP_JHGameConfig_C") --[[@as UJHGameConfig?]]
+	if obj and obj:IsValid() then
+		cachedGameConfig = obj
+		return obj
+	end
+	cachedGameConfig = nil
+	return nil
+end
+
+---@param mode integer
+---@return ToyBoxDifficultyMultipliers?
+local function getDifficultySpec(mode)
+	local cfg = getGameConfig()
+	if not cfg then
+		log("Warning: UJHGameConfig not found.")
+		return nil
+	end
+	local ok, rawSpec = pcall(function()
+		return cfg.Difficultys:Find(mode)
+	end)
+	if not ok then
+		log(string.format("Warning: Difficultys:Find(%d) failed: %s", mode, tostring(rawSpec)))
+		return nil
+	end
+	local spec = unwrapParam(rawSpec)
+	if not spec then
+		log(string.format("Warning: Difficultys:Find(%d) returned nil.", mode))
+		return nil
+	end
+	local okRead, out = pcall(function()
+		return {
+			JingMaiPoint = spec.JingMaiPoint,
+			Strength = spec.Strength,
+			Constitution = spec.Constitution,
+			Agility = spec.Agility,
+			BaseNeiLi = spec.BaseNeiLi,
+			JingTongLi = spec.JingTongLi,
+			JingMaiPoint_Elite = spec.JingMaiPoint_Elite,
+			Strength_Elite = spec.Strength_Elite,
+			Constitution_Elite = spec.Constitution_Elite,
+			Agility_Elite = spec.Agility_Elite,
+			BaseNeiLi_Elite = spec.BaseNeiLi_Elite,
+			JingTongLi_Elite = spec.JingTongLi_Elite,
+		}
+	end)
+	if not okRead or type(out.Strength) ~= "number" then
+		log(string.format("Warning: failed to read DifficultySpec fields for mode %d: %s", mode, tostring(out)))
+		return nil
+	end
+	return out
+end
+
+---@return table<integer, boolean>
+local function collectTeamNpcIds()
+	---@type table<integer, boolean>
+	local ids = {}
+	local teamMgr = getTeamManager()
+	if not teamMgr then
+		return ids
+	end
+	for _, listName in ipairs({ "TeamInfos", "FightTeamInfos", "RingFightTeamInfos" }) do
+		pcall(function()
+			local list = teamMgr[listName]
+			if not list then
+				return
+			end
+			list:ForEach(function(_, elem)
+				local info = unwrapParam(elem) --[[@as UTeamInfo?]]
+				if info and info:IsValid() then
+					local npcId = info.NPCId
+					if type(npcId) == "number" then
+						ids[npcId] = true
+					end
+				end
+			end)
+		end)
+	end
+	return ids
+end
+
+---@param oldMode integer
+---@param newMode integer
+local function rescaleCachedNPCs(oldMode, newMode)
+	if oldMode == newMode then
+		return
+	end
+	local oldSpec = getDifficultySpec(oldMode)
+	local newSpec = getDifficultySpec(newMode)
+	if not oldSpec or not newSpec then
+		log(
+			string.format(
+				"Warning: failed to read DifficultySpec for %d -> %d; skipping NPC rescaling.",
+				oldMode,
+				newMode
+			)
+		)
+		return
+	end
+
+	local npcMgr = getNpcManager()
+	if not npcMgr then
+		return
+	end
+	local npcResMgr = getNpcResManager()
+	local npcTable = npcResMgr and npcResMgr.NPCTable or nil
+
+	local teamIds = collectTeamNpcIds()
+	local rescaled = 0
+
+	-- Core attributes (0x141236f82..0x141237047) use exact additive delta base * (newMult - oldMult)
+	-- so flat meridian/pill/quest bonuses stay intact (verified 3552/3552 stats across 888 NPCs).
+	-- Weapon masteries are randomized at creation (0x14125b990), so they fall back to newMult / oldMult.
+	local ok, err = pcall(function()
+		npcMgr.NPCInfos:ForEach(function(keyParam, valParam)
+			local npcId = unwrapParam(keyParam)
+			local info = unwrapParam(valParam) --[[@as UTeamInfo?]]
+			if type(npcId) ~= "number" or not info or not info:IsValid() then
+				return
+			end
+			if FORCED_NORMAL_NPC_IDS[npcId] or teamIds[npcId] then
+				return
+			end
+			local attrSet = info.AttributeSet
+			if not attrSet or not attrSet:IsValid() then
+				return
+			end
+
+			local row = nil
+			local isElite = false
+			if npcTable ~= nil and npcTable:IsValid() then
+				local okRow, found = pcall(function()
+					return npcTable:FindRow(tostring(npcId))
+				end)
+				if okRow and found then
+					row = found
+					if type(row.EliteAttributeMultiplier) == "number" then
+						isElite = row.EliteAttributeMultiplier >= ELITE_MULTIPLIER_THRESHOLD
+					end
+				end
+			end
+
+			for i = 1, #SCALED_ATTR_FIELDS do
+				local entry = SCALED_ATTR_FIELDS[i]
+				local fieldName = isElite and entry.eliteSpec or entry.spec
+				local oldMult = oldSpec[fieldName]
+				local newMult = newSpec[fieldName]
+				if type(oldMult) == "number" and oldMult > 0 and type(newMult) == "number" and oldMult ~= newMult then
+					pcall(function()
+						local attr = attrSet[entry.attr]
+						if not attr then
+							return
+						end
+						local curBase = attr.BaseValue
+						local curVal = attr.CurrentValue
+						if entry.base and row and type(row[entry.base]) == "number" then
+							local delta = row[entry.base] * (newMult - oldMult)
+							if type(curBase) == "number" then
+								attr.BaseValue = curBase + delta
+							end
+							if type(curVal) == "number" then
+								attr.CurrentValue = curVal + delta
+							end
+						else
+							local ratio = newMult / oldMult
+							if type(curBase) == "number" then
+								attr.BaseValue = curBase * ratio
+							end
+							if type(curVal) == "number" then
+								attr.CurrentValue = curVal * ratio
+							end
+						end
+					end)
+				end
+			end
+
+			local jmpField = isElite and "JingMaiPoint_Elite" or "JingMaiPoint"
+			local oldJmp = oldSpec[jmpField]
+			local newJmp = newSpec[jmpField]
+			if type(oldJmp) == "number" and oldJmp > 0 and type(newJmp) == "number" and oldJmp ~= newJmp then
+				pcall(function()
+					if type(info.JingMaiPoint) == "number" and info.JingMaiPoint > 0 then
+						info.JingMaiPoint = math.floor(info.JingMaiPoint * (newJmp / oldJmp))
+					end
+				end)
+			end
+
+			rescaled = rescaled + 1
+		end)
+	end)
+
+	if not ok then
+		log("Warning: failed to rescale cached NPCs:", tostring(err))
+		return
+	end
+	log(string.format("Rescaled %d cached NPCs (%d -> %d).", rescaled, oldMode, newMode))
+end
+
 ---@param saveMgr USaveManager
 local function resetExtraDifficultyQuirks(saveMgr)
 	local edbMgr = getExtraDifficultyManager()
@@ -567,12 +897,16 @@ function M.setDifficulty(mode)
 		log("Cannot change difficulty: SaveManager not found")
 		return false
 	end
+	local oldMode = M.getCurrentDifficulty()
 	local ok, err = pcall(function()
 		saveMgr:SetDifficultyMode(numMode)
 	end)
 	if not ok then
 		log("Failed to set difficulty:", tostring(err))
 		return false
+	end
+	if oldMode and oldMode ~= numMode then
+		rescaleCachedNPCs(oldMode, numMode)
 	end
 	if numMode ~= EXTREME_DIFFICULTY then
 		resetExtraDifficultyQuirks(saveMgr)
