@@ -16,10 +16,10 @@ local function minimizeRecycleTable(log)
 		---@param _ string
 		---@param rowData FRecycleSetting
 		dt:ForEachRow(function(_, rowData)
-			-- Keep at 1 instead of 0: AddMoney(0) still queues a micro-popup with MsgNum == 0, which
-			-- displays the widget's "Coin Text Block" placeholder.
-			if rowData.Money > 1 then
-				rowData.Money = 1
+			-- Set to 0 (AddMoney(0) still queues a micro-popup with MsgNum == 0 that shows the
+			-- widget's "Coin Text Block" placeholder; accepted to keep the tweak simple).
+			if rowData.Money > 0 then
+				rowData.Money = 0
 			end
 			count = count + 1
 		end)

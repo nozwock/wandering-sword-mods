@@ -28,9 +28,9 @@ return {
 	-- Fated Spoils quirk).
 	guaranteedDrops = true,
 
-	-- When true, reduces Alchemy, Cooking, Fusion, and Disassemble costs to 1 coin (similar to the
-	-- positive effect of Boundless Abundance quirk).
-	-- Kept at 1 instead of 0 due to bugs in the game; working around them would overcomplicate the tweak.
+	-- When true, reduces Alchemy, Cooking, and Fusion costs to 1 coin and Disassemble to 0 coins
+	-- (similar to the positive effect of Boundless Abundance quirk).
+	-- Keeping at 1 due to a game bug that would overcomplicate the tweak to work around.
 	noLifeSkillCosts = false,
 
 	-- When true, removes material requirements from Alchemy, Cooking, and Fusion recipes.
