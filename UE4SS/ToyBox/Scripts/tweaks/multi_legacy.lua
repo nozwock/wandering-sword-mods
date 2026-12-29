@@ -1,3 +1,5 @@
+local ObjectCache = require("object_cache")
+
 local M = {}
 
 -- EJHNeoUINGP_GroupType::Inheritance
@@ -195,44 +197,11 @@ function M.enable(log)
 		pendingDepartureIds = nil
 	end, nil, log)
 
-	---@type ToyBox_DomainUtil_NGP?
-	local cachedNgpUtil = nil
-	---@type ToyBox_DepartureView?
-	local cachedView = nil
-
-	---@return ToyBox_DomainUtil_NGP?
-	local function getNgpUtil()
-		if cachedNgpUtil and cachedNgpUtil:IsValid() then
-			return cachedNgpUtil
-		end
-		local obj = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
-		if obj and obj:IsValid() then
-			cachedNgpUtil = obj
-			return obj
-		end
-		cachedNgpUtil = nil
-		return nil
-	end
-
-	---@return ToyBox_DepartureView?
-	local function getDepartureView()
-		if cachedView and cachedView:IsValid() then
-			return cachedView
-		end
-		local obj = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as ToyBox_DepartureView]]
-		if obj and obj:IsValid() then
-			cachedView = obj
-			return obj
-		end
-		cachedView = nil
-		return nil
-	end
-
 	-- Turn the Legacy radio selection into independent toggles.
 	safeRegisterHook("/Script/JH.JHNeoUINGP_DepartureVM:HandleInheritanceItemClick", function(_, cellDataParam)
 		clickState = nil
 
-		local ngpUtil = getNgpUtil()
+		local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 		---@type UAnyTypeStaticPointer?
 		local cellData = cellDataParam and cellDataParam:get()
 		if not ngpUtil or not cellData or not cellData:IsValid() then
@@ -275,7 +244,7 @@ function M.enable(log)
 		local state = clickState
 		clickState = nil
 
-		local ngpUtil = getNgpUtil()
+		local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 		if ngpUtil then
 			local afterNativeId = ngpUtil.ToyBox_SelectedInheritId
 
@@ -311,7 +280,7 @@ function M.enable(log)
 			return
 		end
 
-		local view = getDepartureView()
+		local view = ObjectCache.get("JHNeoUINGP_DepartureView") --[[@as ToyBox_DepartureView?]]
 		if not view then
 			return
 		end
@@ -323,7 +292,7 @@ function M.enable(log)
 		end
 
 		revertLegacy = true
-		local ngpUtil = getNgpUtil()
+		local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 		if not ngpUtil then
 			return
 		end
@@ -382,7 +351,7 @@ function M.enable(log)
 	-- Native ApplyDepartureResult only grants the single legacy in Result.SelectedInheritId;
 	-- grant items & skills from all remaining selected legacies right after it runs.
 	safeRegisterHook("/Script/JH.SaveManager:OnNGPDeparture", function()
-		local ngpUtil = getNgpUtil()
+		local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 		local appliedId = ngpUtil and ngpUtil.ToyBox_SelectedInheritId or -1
 		local extras = getSelectedIdsList(selectedLegacyIds, appliedId)
 		if #extras > 0 then

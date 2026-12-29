@@ -1,3 +1,5 @@
+local ObjectCache = require("object_cache")
+
 local M = {}
 
 -- Temporary remaining-points floor used only during HandleSkinItemClick so any
@@ -189,76 +191,12 @@ function M.enable(log)
 	local skinClickState = nil
 	local visualShowHooked = false
 
-	---@type ToyBox_DomainUtil_NGP?
-	local cachedNgpUtil = nil
-	---@type UJHNeoUINGP_DepartureView?
-	local cachedView = nil
-	---@type USkinResManager?
-	local cachedSkinMgr = nil
-	---@type UInheritResManager?
-	local cachedInheritMgr = nil
 	---@type UJHNeoUIMetadataConfig[]?
 	local cachedMetas = nil
 
-	---@return ToyBox_DomainUtil_NGP?
-	local function getNgpUtil()
-		if cachedNgpUtil and cachedNgpUtil:IsValid() then
-			return cachedNgpUtil
-		end
-		local obj = FindFirstOf("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP]]
-		if obj and obj:IsValid() then
-			cachedNgpUtil = obj
-			return obj
-		end
-		cachedNgpUtil = nil
-		return nil
-	end
-
-	---@return UJHNeoUINGP_DepartureView?
-	local function getDepartureView()
-		if cachedView and cachedView:IsValid() then
-			return cachedView
-		end
-		local obj = FindFirstOf("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView]]
-		if obj and obj:IsValid() then
-			cachedView = obj
-			return obj
-		end
-		cachedView = nil
-		return nil
-	end
-
-	---@return USkinResManager?
-	local function getSkinMgr()
-		if cachedSkinMgr and cachedSkinMgr:IsValid() then
-			return cachedSkinMgr
-		end
-		local obj = FindFirstOf("SkinResManager") --[[@as USkinResManager]]
-		if obj and obj:IsValid() then
-			cachedSkinMgr = obj
-			return obj
-		end
-		cachedSkinMgr = nil
-		return nil
-	end
-
-	---@return UInheritResManager?
-	local function getInheritMgr()
-		if cachedInheritMgr and cachedInheritMgr:IsValid() then
-			return cachedInheritMgr
-		end
-		local obj = FindFirstOf("InheritResManager") --[[@as UInheritResManager]]
-		if obj and obj:IsValid() then
-			cachedInheritMgr = obj
-			return obj
-		end
-		cachedInheritMgr = nil
-		return nil
-	end
-
 	---@return integer
 	local function applySkinTableCosts()
-		local skinMgr = getSkinMgr()
+		local skinMgr = ObjectCache.get("SkinResManager") --[[@as USkinResManager?]]
 		if not skinMgr or not skinMgr:IsValid() then
 			return 0
 		end
@@ -351,7 +289,7 @@ function M.enable(log)
 			end
 		end
 
-		local inheritMgr = getInheritMgr()
+		local inheritMgr = ObjectCache.get("InheritResManager") --[[@as UInheritResManager?]]
 		if inheritMgr and inheritMgr:IsValid() then
 			local dt = inheritMgr.InheritResourceTable
 			if dt and dt:IsValid() then
@@ -476,7 +414,7 @@ function M.enable(log)
 			return
 		end
 
-		local ngpUtil = getNgpUtil()
+		local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 		if not ngpUtil then
 			return
 		end
@@ -490,7 +428,7 @@ function M.enable(log)
 
 		---@type string?
 		local totalText = nil
-		local view = getDepartureView()
+		local view = ObjectCache.get("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView?]]
 		if view then
 			local txtTotal = view.TXT_TotalPoint
 			if txtTotal and txtTotal:IsValid() then
@@ -519,7 +457,7 @@ function M.enable(log)
 			local saved = skinClickState
 			skinClickState = nil
 
-			local ngpUtil = getNgpUtil()
+			local ngpUtil = ObjectCache.get("DomainUtil_NGP") --[[@as ToyBox_DomainUtil_NGP?]]
 			if ngpUtil then
 				pcall(function()
 					ngpUtil.ToyBox_RemainingPoints = saved.points
@@ -527,7 +465,7 @@ function M.enable(log)
 			end
 
 			if saved.totalText ~= nil then
-				local view = getDepartureView()
+				local view = ObjectCache.get("JHNeoUINGP_DepartureView") --[[@as UJHNeoUINGP_DepartureView?]]
 				if view then
 					local txtTotal = view.TXT_TotalPoint
 					if txtTotal and txtTotal:IsValid() then

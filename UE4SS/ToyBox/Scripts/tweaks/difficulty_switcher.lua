@@ -1,4 +1,5 @@
 local UEHelpers = require("UEHelpers.UEHelpers")
+local ObjectCache = require("object_cache")
 
 local M = {}
 
@@ -187,35 +188,6 @@ local langHookRegistered = false
 ---@type boolean
 local isSyncing = false
 
----@type USaveManager?
-local cachedSaveManager = nil
----@type UJHExtraDifficultyManager?
-local cachedExtraDifficultyMgr = nil
----@type UNPCManager?
-local cachedNpcManager = nil
----@type UNPCResManager?
-local cachedNpcResManager = nil
----@type UTeamManager?
-local cachedTeamManager = nil
----@type UJHGameConfig?
-local cachedGameConfig = nil
----@type UBPMV_HUDLow_C?
-local cachedHudLow = nil
----@type UBPMV_ConfigView2_C?
-local cachedConfigView = nil
----@type UJHNeoUIConfigModuleVM2?
-local cachedConfigVM = nil
----@type UBPMV_JHConfigOthers_C?
-local cachedOthersView = nil
----@type UClass?
-local cachedItemClass = nil
----@type UWidgetBlueprintLibrary?
-local cachedWidgetLib = nil
----@type UKismetTextLibrary?
-local cachedTextLib = nil
----@type UNeoUIL10NCenter?
-local cachedL10n = nil
-
 ---@generic T
 ---@param param RemoteUnrealParam<T>|T
 ---@return T
@@ -249,70 +221,24 @@ local function toLuaString(value)
 	return tostring(value)
 end
 
----@return USaveManager?
-local function getSaveManager()
-	if cachedSaveManager and cachedSaveManager:IsValid() then
-		return cachedSaveManager
-	end
-	local obj = FindFirstOf("SaveManager") --[[@as USaveManager?]]
-	if obj and obj:IsValid() then
-		cachedSaveManager = obj
-		return obj
-	end
-	cachedSaveManager = nil
-	return nil
-end
-
----@return UJHExtraDifficultyManager?
-local function getExtraDifficultyManager()
-	if cachedExtraDifficultyMgr and cachedExtraDifficultyMgr:IsValid() then
-		return cachedExtraDifficultyMgr
-	end
-	local obj = FindFirstOf("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager?]]
-	if obj and obj:IsValid() then
-		cachedExtraDifficultyMgr = obj
-		return obj
-	end
-	cachedExtraDifficultyMgr = nil
-	return nil
-end
-
----@return UBPMV_HUDLow_C?
-local function getHudLow()
-	if cachedHudLow and cachedHudLow:IsValid() then
-		return cachedHudLow
-	end
-	local obj = FindFirstOf("BPMV_HUDLow_C") --[[@as UBPMV_HUDLow_C?]]
-	if obj and obj:IsValid() then
-		cachedHudLow = obj
-		return obj
-	end
-	cachedHudLow = nil
-	return nil
-end
-
 ---@return UJHNeoUIConfigModuleVM2?
 local function getConfigVM()
-	if cachedConfigVM and cachedConfigVM:IsValid() then
-		return cachedConfigVM
+	local vm = ObjectCache.peek("JHNeoUIConfigModuleVM2") --[[@as UJHNeoUIConfigModuleVM2?]]
+	if vm then
+		return vm
 	end
-	if cachedConfigView and cachedConfigView:IsValid() then
-		local ok, vm = pcall(function()
-			return cachedConfigView:GetNeoUIVM()
+	local configView = ObjectCache.peek("BPMV_ConfigView2_C") --[[@as UBPMV_ConfigView2_C?]]
+	if configView then
+		local ok, resolved = pcall(function()
+			return configView:GetNeoUIVM()
 		end)
-		if ok and vm and vm:IsValid() then
-			---@cast vm UJHNeoUIConfigModuleVM2
-			cachedConfigVM = vm
-			return vm
+		if ok and resolved and resolved:IsValid() then
+			---@cast resolved UJHNeoUIConfigModuleVM2
+			ObjectCache.set("JHNeoUIConfigModuleVM2", resolved)
+			return resolved
 		end
 	end
-	local obj = FindFirstOf("JHNeoUIConfigModuleVM2") --[[@as UJHNeoUIConfigModuleVM2?]]
-	if obj and obj:IsValid() then
-		cachedConfigVM = obj
-		return obj
-	end
-	cachedConfigVM = nil
-	return nil
+	return ObjectCache.get("JHNeoUIConfigModuleVM2") --[[@as UJHNeoUIConfigModuleVM2?]]
 end
 
 ---@param portrait UBPVE_HUD_Portrait_C
@@ -424,7 +350,7 @@ local function refreshHudEdbHint(hud, mode)
 		if isDifficultyQuirksEnabled() then
 			show = true
 		else
-			local edbMgr = getExtraDifficultyManager()
+			local edbMgr = ObjectCache.get("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager?]]
 			if edbMgr then
 				local okNum, count = pcall(function()
 					return #edbMgr.CurrentExtraDifficultyBuffIds
@@ -440,7 +366,7 @@ end
 
 ---@param mode integer
 local function refreshHud(mode)
-	local hud = getHudLow()
+	local hud = ObjectCache.get("BPMV_HUDLow_C") --[[@as UBPMV_HUDLow_C?]]
 	if not hud then
 		return
 	end
@@ -458,52 +384,11 @@ local function refreshConfigOthers()
 	end)
 end
 
----@return UNPCManager?
-local function getNpcManager()
-	if cachedNpcManager and cachedNpcManager:IsValid() then
-		return cachedNpcManager
-	end
-	local obj = FindFirstOf("NPCManager") --[[@as UNPCManager?]]
-	if obj and obj:IsValid() then
-		cachedNpcManager = obj
-		return obj
-	end
-	cachedNpcManager = nil
-	return nil
-end
-
----@return UNPCResManager?
-local function getNpcResManager()
-	if cachedNpcResManager and cachedNpcResManager:IsValid() then
-		return cachedNpcResManager
-	end
-	local obj = FindFirstOf("NPCResManager") --[[@as UNPCResManager?]]
-	if obj and obj:IsValid() then
-		cachedNpcResManager = obj
-		return obj
-	end
-	cachedNpcResManager = nil
-	return nil
-end
-
----@return UTeamManager?
-local function getTeamManager()
-	if cachedTeamManager and cachedTeamManager:IsValid() then
-		return cachedTeamManager
-	end
-	local obj = FindFirstOf("TeamManager") --[[@as UTeamManager?]]
-	if obj and obj:IsValid() then
-		cachedTeamManager = obj
-		return obj
-	end
-	cachedTeamManager = nil
-	return nil
-end
-
 ---@return UJHGameConfig?
 local function getGameConfig()
-	if cachedGameConfig and cachedGameConfig:IsValid() then
-		return cachedGameConfig
+	local cached = ObjectCache.peek("JHGameConfig") --[[@as UJHGameConfig?]]
+	if cached then
+		return cached
 	end
 	local gi = UEHelpers.GetGameInstance()
 	if gi and gi:IsValid() then
@@ -513,24 +398,22 @@ local function getGameConfig()
 		end)
 		if ok and cfg and cfg:IsValid() then
 			---@cast cfg UJHGameConfig
-			cachedGameConfig = cfg
+			ObjectCache.set("JHGameConfig", cfg)
 			return cfg
 		end
 		local okField, fieldCfg = pcall(function()
 			return gi.GameConfig
 		end)
 		if okField and fieldCfg and fieldCfg:IsValid() then
-			cachedGameConfig = fieldCfg
+			ObjectCache.set("JHGameConfig", fieldCfg)
 			return fieldCfg
 		end
 	end
-	local obj = FindFirstOf("BP_JHGameConfig_C") --[[@as UJHGameConfig?]]
-	if obj and obj:IsValid() then
-		cachedGameConfig = obj
-		return obj
+	local cfg = ObjectCache.get("BP_JHGameConfig_C") --[[@as UJHGameConfig?]]
+	if cfg then
+		ObjectCache.set("JHGameConfig", cfg)
 	end
-	cachedGameConfig = nil
-	return nil
+	return cfg
 end
 
 ---@param mode integer
@@ -580,7 +463,7 @@ end
 local function collectTeamNpcIds()
 	---@type table<integer, boolean>
 	local ids = {}
-	local teamMgr = getTeamManager()
+	local teamMgr = ObjectCache.get("TeamManager") --[[@as UTeamManager?]]
 	if not teamMgr then
 		return ids
 	end
@@ -739,11 +622,11 @@ local function rescaleCachedNPCs(oldMode, newMode)
 		return
 	end
 
-	local npcMgr = getNpcManager()
+	local npcMgr = ObjectCache.get("NPCManager") --[[@as UNPCManager?]]
 	if not npcMgr then
 		return
 	end
-	local npcResMgr = getNpcResManager()
+	local npcResMgr = ObjectCache.get("NPCResManager") --[[@as UNPCResManager?]]
 	local npcTable = npcResMgr and npcResMgr.NPCTable or nil
 
 	local teamIds = collectTeamNpcIds()
@@ -857,7 +740,7 @@ end
 
 ---@param saveMgr USaveManager
 local function resetExtraDifficultyQuirks(saveMgr)
-	local edbMgr = getExtraDifficultyManager()
+	local edbMgr = ObjectCache.get("JHExtraDifficultyManager") --[[@as UJHExtraDifficultyManager?]]
 	if not edbMgr then
 		return
 	end
@@ -901,16 +784,10 @@ local function resetExtraDifficultyQuirks(saveMgr)
 	-- reads instead of CurrentExtraDifficultyBuffIds (+0x40) without checking DifficultyMode.
 	-- Calling Line7/Line6 HandleSelectionChanged() at index 0 invokes RemoveEDB -> RebuildCache()
 	-- (0x141172e00) even when the ID is already absent, without touching bHostileNeiGong or locks.
-	local othersView = cachedOthersView
-	if not othersView or not othersView:IsValid() then
-		othersView = FindFirstOf("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
-		if othersView and othersView:IsValid() then
-			cachedOthersView = othersView
-		end
-	end
+	local othersView = ObjectCache.get("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
 
 	local rebuilt = false
-	if othersView and othersView:IsValid() then
+	if othersView then
 		local okLine7, line7 = pcall(function()
 			return othersView.Line7
 		end)
@@ -986,7 +863,7 @@ end
 
 ---@return boolean
 function M.isSaveLoaded()
-	if not getSaveManager() then
+	if not ObjectCache.get("SaveManager") then
 		return false
 	end
 	local levelName = getCurrentLevelName()
@@ -998,7 +875,7 @@ function M.getCurrentDifficulty()
 	if not M.isSaveLoaded() then
 		return nil
 	end
-	local saveMgr = getSaveManager()
+	local saveMgr = ObjectCache.get("SaveManager") --[[@as USaveManager?]]
 	if not saveMgr then
 		return nil
 	end
@@ -1026,7 +903,7 @@ function M.setDifficulty(mode)
 		log("Cannot change difficulty: no save is loaded")
 		return false
 	end
-	local saveMgr = getSaveManager()
+	local saveMgr = ObjectCache.get("SaveManager") --[[@as USaveManager?]]
 	if not saveMgr then
 		log("Cannot change difficulty: SaveManager not found")
 		return false
@@ -1052,65 +929,9 @@ function M.setDifficulty(mode)
 	return true
 end
 
----@return UClass?
-local function getVideoItemClass()
-	if cachedItemClass and cachedItemClass:IsValid() then
-		return cachedItemClass
-	end
-	local obj = StaticFindObject(VIDEO_ITEM_CLASS_PATH) --[[@as UClass?]]
-	if obj and obj:IsValid() then
-		cachedItemClass = obj
-		return obj
-	end
-	cachedItemClass = nil
-	return nil
-end
-
----@return UWidgetBlueprintLibrary?
-local function getWidgetLib()
-	if cachedWidgetLib and cachedWidgetLib:IsValid() then
-		return cachedWidgetLib
-	end
-	local obj = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") --[[@as UWidgetBlueprintLibrary?]]
-	if obj and obj:IsValid() then
-		cachedWidgetLib = obj
-		return obj
-	end
-	cachedWidgetLib = nil
-	return nil
-end
-
----@return UKismetTextLibrary?
-local function getTextLib()
-	if cachedTextLib and cachedTextLib:IsValid() then
-		return cachedTextLib
-	end
-	local obj = StaticFindObject("/Script/Engine.Default__KismetTextLibrary") --[[@as UKismetTextLibrary?]]
-	if obj and obj:IsValid() then
-		cachedTextLib = obj
-		return obj
-	end
-	cachedTextLib = nil
-	return nil
-end
-
----@return UNeoUIL10NCenter?
-local function getL10nCenter()
-	if cachedL10n and cachedL10n:IsValid() then
-		return cachedL10n
-	end
-	local obj = StaticFindObject("/Script/NeoUI.Default__NeoUIL10NCenter") --[[@as UNeoUIL10NCenter?]]
-	if obj and obj:IsValid() then
-		cachedL10n = obj
-		return obj
-	end
-	cachedL10n = nil
-	return nil
-end
-
 ---@return ENeoL10NCode
 local function getCurrentLangCode()
-	local l10n = getL10nCenter()
+	local l10n = ObjectCache.getStatic("/Script/NeoUI.Default__NeoUIL10NCenter") --[[@as UNeoUIL10NCenter?]]
 	if l10n then
 		local ok, code = pcall(function()
 			return l10n:L10N_CurLanCode()
@@ -1284,7 +1105,7 @@ local function syncDifficultyItem(item)
 	local currentMode = M.getCurrentDifficulty() or DEFAULT_DIFFICULTY
 	local currentLabel = labels[currentMode] or labels[DEFAULT_DIFFICULTY]
 
-	local textLib = getTextLib()
+	local textLib = ObjectCache.getStatic("/Script/Engine.Default__KismetTextLibrary") --[[@as UKismetTextLibrary?]]
 	if textLib and item.TXT_Title and item.TXT_Title:IsValid() then
 		-- UE4SS accepts Lua strings for FString parameters at runtime.
 		---@diagnostic disable-next-line: param-type-mismatch
@@ -1330,7 +1151,7 @@ local function injectOrSync(othersView)
 	if not othersView or not othersView:IsValid() then
 		return
 	end
-	cachedOthersView = othersView
+	ObjectCache.set("BPMV_JHConfigOthers_C", othersView)
 
 	local firstLine = findFirstNativeLine(othersView)
 	if not firstLine then
@@ -1355,8 +1176,8 @@ local function injectOrSync(othersView)
 	end
 
 	if not item then
-		local itemClass = getVideoItemClass()
-		local widgetLib = getWidgetLib()
+		local itemClass = ObjectCache.getStatic(VIDEO_ITEM_CLASS_PATH) --[[@as UClass?]]
+		local widgetLib = ObjectCache.getStatic("/Script/UMG.Default__WidgetBlueprintLibrary") --[[@as UWidgetBlueprintLibrary?]]
 		if not itemClass or not widgetLib then
 			log("Difficulty dropdown dependencies not loaded.")
 			return
@@ -1389,13 +1210,11 @@ local function injectOrSync(othersView)
 end
 
 local function syncCachedView()
-	if not cachedOthersView or not cachedOthersView:IsValid() then
-		cachedOthersView = FindFirstOf("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
-	end
-	if not cachedOthersView or not cachedOthersView:IsValid() then
+	local othersView = ObjectCache.get("BPMV_JHConfigOthers_C") --[[@as UBPMV_JHConfigOthers_C?]]
+	if not othersView then
 		return
 	end
-	local ok, err = pcall(injectOrSync, cachedOthersView)
+	local ok, err = pcall(injectOrSync, othersView)
 	if not ok then
 		log("Failed to sync Others settings view:", tostring(err))
 	end
@@ -1434,7 +1253,7 @@ local function ensureConfigViewHooksRegistered()
 	RegisterHook(CONFIG_VIEW_SHOW_FN, function(Context)
 		local configView = unwrapParam(Context)
 		if configView and configView:IsValid() then
-			cachedConfigView = configView
+			ObjectCache.set("BPMV_ConfigView2_C", configView)
 		end
 		ExecuteInGameThread(syncCachedView)
 	end)
@@ -1444,7 +1263,7 @@ local function ensureConfigViewHooksRegistered()
 	RegisterHook(CONFIG_VIEW_TAB_SYNC_FN, function(Context, TabIndex)
 		local configView = unwrapParam(Context)
 		if configView and configView:IsValid() then
-			cachedConfigView = configView
+			ObjectCache.set("BPMV_ConfigView2_C", configView)
 		end
 		if unwrapParam(TabIndex) == OTHERS_TAB_INDEX then
 			ExecuteInGameThread(syncCachedView)
