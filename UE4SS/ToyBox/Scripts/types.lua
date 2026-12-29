@@ -1,5 +1,7 @@
 ---@meta
 
+---@alias ToyBoxBattleAutoMode "none"|"manualOnStory"|"manualOnAll"
+
 ---@class ToyBoxConfig
 ---@field zeroInheritanceCosts boolean
 ---@field multiLegacy boolean
@@ -11,6 +13,7 @@
 ---@field noLifeSkillCosts boolean
 ---@field noCraftMaterials boolean
 ---@field noConsultCost boolean
+---@field battleAutoMode ToyBoxBattleAutoMode
 ---@field difficultySwitcher boolean
 
 ---@alias ToyBoxLog fun(...: any)

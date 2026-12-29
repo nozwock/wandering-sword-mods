@@ -63,6 +63,10 @@ if Config.noConsultCost then
 	require("tweaks.no_consult_cost").enable(log)
 end
 
+if Config.battleAutoMode and Config.battleAutoMode ~= "none" then
+	require("tweaks.battle_auto_mode").enable(log, Config.battleAutoMode)
+end
+
 if Config.difficultySwitcher then
 	require("tweaks.difficulty_switcher").enable(log)
 end

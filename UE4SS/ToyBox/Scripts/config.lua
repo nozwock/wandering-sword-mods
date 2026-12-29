@@ -40,6 +40,12 @@ return {
 	-- Mastery quirk).
 	noConsultCost = false,
 
+	-- Controls how battle Auto mode is handled before a battle starts:
+	-- "none"          - Keep vanilla behavior (persist Auto/Manual across battles).
+	-- "manualOnStory" - Reset to Manual before story battles that prompt for Turn-based vs Real-time.
+	-- "manualOnAll"   - Reset to Manual before every battle.
+	battleAutoMode = "manualOnStory",
+
 	-- When true, adds a Difficulty dropdown to the top of Settings -> Others when a save is loaded.
 	difficultySwitcher = true,
 }

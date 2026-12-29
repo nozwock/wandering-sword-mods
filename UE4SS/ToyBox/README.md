@@ -18,6 +18,10 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
 - `noLifeSkillCosts`: (default `false`) Reduces Alchemy, Cooking, and Fusion costs to `1` coin and Disassemble to `0` (similar to the positive effect of Boundless Abundance). Kept at `1` due to a game bug that would overcomplicate the tweak to work around.
 - `noCraftMaterials`: (default `false`) Removes material requirements from Alchemy, Cooking, and Fusion recipes.
 - `noConsultCost`: (default `false`) Consulting costs `0` Martial Points (similar to the positive effect of Effortless Mastery).
+- `battleAutoMode`: (default `"manualOnStory"`) Controls how battle **Auto** mode is handled before a battle starts:
+    - `"none"` - Keep vanilla behavior (persist Auto/Manual across battles).
+    - `"manualOnStory"` - Reset to **Manual** before story battles that ask you to choose between Turn-based and Real-time mode.
+    - `"manualOnAll"` - Reset to **Manual** before every battle.
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
 
 ## Notes
