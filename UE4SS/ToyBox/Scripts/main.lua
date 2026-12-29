@@ -15,6 +15,14 @@ end
 local Config = require("config")
 log("Initializing...")
 
+if ModRef then
+	ModRef:SetSharedVariable("ToyBox_Enabled", true)
+	---@diagnostic disable-next-line: duplicate-set-field
+	ModRef.OnUnload = function()
+		ModRef:SetSharedVariable("ToyBox_Enabled", false)
+	end
+end
+
 if Config.zeroInheritanceCosts then
 	require("tweaks.no_inherit_costs").enable(log)
 end
