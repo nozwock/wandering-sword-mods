@@ -78,3 +78,7 @@ end
 if Config.skipPillWarning then
 	require("tweaks.skip_pill_warning").enable(log, Config.skipPillWarningExcludeIds)
 end
+
+if Config.alwaysShowDialogHistory then
+	require("tweaks.show_dialog_history").enable(log)
+end

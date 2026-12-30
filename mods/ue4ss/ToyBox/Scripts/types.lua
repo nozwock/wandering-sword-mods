@@ -18,6 +18,7 @@
 ---@field difficultySwitcher boolean
 ---@field skipPillWarning boolean
 ---@field skipPillWarningExcludeIds integer[]?
+---@field alwaysShowDialogHistory boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

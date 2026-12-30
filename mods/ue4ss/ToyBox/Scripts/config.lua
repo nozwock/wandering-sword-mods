@@ -67,4 +67,8 @@ return {
 		312, -- Shen Pearl (Eastern Sea)
 		313, -- Shen Pearl (Transcendent)
 	},
+
+	-- When true, keeps the Memories (dialog history) button visible during every dialogue line, not
+	-- only when choices are shown.
+	alwaysShowDialogHistory = true,
 }
