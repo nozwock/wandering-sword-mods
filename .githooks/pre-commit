@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mapfile -d '' -t staged_lua < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.lua')
+if [ "${#staged_lua[@]}" -eq 0 ]; then
+	exit 0
+fi
+
+if ! command -v stylua >/dev/null 2>&1; then
+	echo "pre-commit: stylua is not installed (install stylua to check staged Lua files)." >&2
+	exit 1
+fi
+
+failed_files=()
+for file in "${staged_lua[@]}"; do
+	if ! git show ":$file" | stylua --check --stdin-filepath "$file" -; then
+		failed_files+=("$file")
+	fi
+done
+
+if [ "${#failed_files[@]}" -ne 0 ]; then
+	printf '\npre-commit: stylua check failed for:\n' >&2
+	printf '  %s\n' "${failed_files[@]}" >&2
+	printf 'Run: stylua' >&2
+	printf ' %q' "${failed_files[@]}" >&2
+	printf '\n' >&2
+	exit 1
+fi
