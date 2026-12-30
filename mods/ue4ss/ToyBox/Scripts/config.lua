@@ -55,4 +55,16 @@ return {
 
 	-- When true, skips the confirmation prompt when using pills on a character.
 	skipPillWarning = true,
+
+	-- Item IDs that keep the confirmation prompt even when skipPillWarning is true.
+	skipPillWarningExcludeIds = {
+		259, -- Shen Pearl
+		307, -- Shen Pearl (Saber)
+		308, -- Shen Pearl (Hidden Weapon)
+		309, -- Shen Pearl (Sword)
+		310, -- Shen Pearl (Fist Weapon)
+		311, -- Shen Pearl (Polearm)
+		312, -- Shen Pearl (Eastern Sea)
+		313, -- Shen Pearl (Transcendent)
+	},
 }

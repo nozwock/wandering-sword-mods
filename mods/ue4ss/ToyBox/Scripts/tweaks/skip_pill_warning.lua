@@ -97,9 +97,10 @@ end
 
 ---@param itemName string
 ---@param itemSubType integer
+---@param excludedIds table<integer, boolean>?
 ---@param log ToyBoxLog
 ---@return boolean
-local function isItemOfSubType(itemName, itemSubType, log)
+local function isItemOfSubType(itemName, itemSubType, excludedIds, log)
 	local itemResMgr = objectCache.get("ItemResManager") --[[@as UItemResManager?]]
 	if not itemResMgr then
 		return false
@@ -114,7 +115,8 @@ local function isItemOfSubType(itemName, itemSubType, log)
 		---@param rowData FItemInfoSetting
 		dt:ForEachRow(function(_, rowData)
 			if tonumber(rowData.ItemType) == itemSubType and toLuaString(rowData.Name) == itemName then
-				matched = true
+				local id = tonumber(rowData.ID)
+				matched = not excludedIds or not id or not excludedIds[id]
 				return true
 			end
 		end)
@@ -127,7 +129,19 @@ local function isItemOfSubType(itemName, itemSubType, log)
 end
 
 ---@param log ToyBoxLog
-function M.enable(log)
+---@param excludeIds integer[]?
+function M.enable(log, excludeIds)
+	---@type table<integer, boolean>
+	local excludedIds = {}
+	if type(excludeIds) == "table" then
+		for _, id in ipairs(excludeIds) do
+			local numId = tonumber(id)
+			if numId then
+				excludedIds[numId] = true
+			end
+		end
+	end
+
 	local hooked = false
 	local pendingConfirm = false
 
@@ -195,7 +209,7 @@ function M.enable(log)
 			return false
 		end
 		-- Exclude EItemSubType::Skip26 (manual fragments), which share the same use_item_20_tip prompt.
-		return isItemOfSubType(itemName, ITEM_SUBTYPE_PILL, log)
+		return isItemOfSubType(itemName, ITEM_SUBTYPE_PILL, excludedIds, log)
 	end
 
 	---@param Context RemoteUnrealParam<UJHNeoUIAlertContentSimple>

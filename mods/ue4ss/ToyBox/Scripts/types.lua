@@ -17,6 +17,7 @@
 ---@field noSaveNameLimit boolean
 ---@field difficultySwitcher boolean
 ---@field skipPillWarning boolean
+---@field skipPillWarningExcludeIds integer[]?
 
 ---@alias ToyBoxLog fun(...: any)
 
