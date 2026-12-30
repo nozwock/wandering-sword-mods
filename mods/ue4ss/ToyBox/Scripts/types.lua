@@ -14,6 +14,7 @@
 ---@field noCraftMaterials boolean
 ---@field noConsultCost boolean
 ---@field battleAutoMode ToyBoxBattleAutoMode
+---@field maxSaveNameLength integer
 ---@field difficultySwitcher boolean
 
 ---@alias ToyBoxLog fun(...: any)
@@ -31,3 +32,12 @@
 ---@class ToyBox_DepartureVM : UJHNeoUINGP_DepartureVM
 ---@field ToyBox_SkillFilter int32 Skill subcategory filter index (0x180)
 ---@field ToyBox_SkillBookFilter int32 SkillBook subcategory filter index (0x184)
+
+---UJHNeoUISaveFilesCell Blueprint subclass fields from BPVE_SaveFilesCell_*.
+---@class ToyBox_SaveFilesCell : UJHNeoUISaveFilesCell
+---@field BtnMain UNeoUIButtonBase?
+---@field TXT_Scene UNeoUITextBlockBase?
+
+---BPVE_SimpleTip_C Blueprint subclass fields.
+---@class ToyBox_SimpleTip : UUserWidget
+---@field TXT_MAIN UNeoUITextBlockBase?

@@ -46,6 +46,11 @@ return {
 	-- "manualOnAll"   - Reset to Manual before every battle.
 	battleAutoMode = "manualOnStory",
 
+	-- Maximum character length when renaming manual saves (vanilla is 10).
+	-- Set to 0 (or <= 10) to keep vanilla behavior. Long names are clipped in the save list with a
+	-- tooltip showing the full name on hover.
+	maxSaveNameLength = 64,
+
 	-- When true, adds a Difficulty dropdown to the top of Settings -> Others when a save is loaded.
 	difficultySwitcher = true,
 }
