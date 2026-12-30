@@ -69,6 +69,7 @@ return {
 	},
 
 	-- When true, keeps the Memories (dialog history) button visible during every dialogue line, not
-	-- only when choices are shown.
+	-- only when choices are shown. Also hides upcoming lines you haven't reached yet (the game adds
+	-- a whole dialogue section to Memories at once). Does not apply to the gamepad shortcut.
 	alwaysShowDialogHistory = true,
 }

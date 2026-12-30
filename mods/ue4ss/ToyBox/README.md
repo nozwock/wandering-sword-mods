@@ -25,7 +25,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
 - `noSaveNameLimit`: (default `true`) Removes the `10`-character limit when renaming manual saves. Long names are ellipsized in the save list and show the full name in a tooltip on hover.
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
 - `skipPillWarning`: (default `true`) Skips the confirmation prompt when using pills on a character.
-- `alwaysShowDialogHistory`: (default `true`) Keeps the **Memories** (dialog history) button visible during every dialogue line, not only when choices are shown.
+- `alwaysShowDialogHistory`: (default `true`) Keeps the **Memories** (dialog history) button visible during every dialogue line, not only when choices are shown. Also hides upcoming lines you haven't reached yet (the game adds a whole dialogue section to Memories at once). Does not apply to the gamepad shortcut.
 
 ## Notes
 
