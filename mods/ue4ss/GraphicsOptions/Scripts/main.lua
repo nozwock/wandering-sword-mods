@@ -1,3 +1,5 @@
+local UEHelpers = require("UEHelpers")
+
 local VIDEO_VIEW_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/video/BPMV_JHConfigVideo.BPMV_JHConfigVideo_C"
 local VIDEO_ITEM_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Config2/video/BPVE_JHConfigVideoItem2.BPVE_JHConfigVideoItem2_C"
 local VIDEO_VIEW_CONSTRUCT_FN = VIDEO_VIEW_CLASS_PATH .. ":Construct"
@@ -117,7 +119,7 @@ local QUALITY_PRESETS = {
 		ResolutionQuality = 50.0,
 		ViewDistanceQuality = 2,
 		AntiAliasingQuality = 0,
-		ShadowQuality = 3,
+		ShadowQuality = 1,
 		PostProcessQuality = 1,
 		TextureQuality = 1,
 		EffectsQuality = 1,
@@ -156,6 +158,12 @@ local FPS_PRESETS = {
 	[FPS_PRESET_NONE] = 0.0,
 }
 
+local SHADOW_DISTANCE_CVARS = {
+	"r.Shadow.DistanceScale 1.0",
+	"r.Shadow.RadiusThreshold 0.01",
+	"r.LightMaxDrawDistanceScale 1",
+}
+
 ---@type boolean
 local hooksRegistered = false
 ---@type boolean
@@ -164,6 +172,8 @@ local langHookRegistered = false
 local revertHookRegistered = false
 ---@type boolean
 local isSyncing = false
+---@type boolean
+local shadowDistanceApplied = false
 
 ---@param message string
 local function log(message)
@@ -218,11 +228,40 @@ local function getGameUserSettings()
 	return gus
 end
 
+local function applyShadowDistanceCVars()
+	if shadowDistanceApplied then
+		return
+	end
+
+	local worldCtx = UEHelpers.GetWorldContextObject()
+	if not worldCtx or not worldCtx:IsValid() then
+		return
+	end
+
+	local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+	if not ksl or not ksl:IsValid() then
+		return
+	end
+	---@cast ksl UKismetSystemLibrary
+
+	for _, cmd in ipairs(SHADOW_DISTANCE_CVARS) do
+		pcall(function()
+			-- UE4SS accepts Lua strings for FString parameters and nil for optional APlayerController*.
+			---@diagnostic disable-next-line: param-type-mismatch
+			ksl:ExecuteConsoleCommand(worldCtx, cmd, nil)
+		end)
+	end
+
+	shadowDistanceApplied = true
+	log("Applied max shadow draw distance CVars.")
+end
+
 ---@param gus UGameUserSettings
 ---@param message string
 local function commitSettings(gus, message)
 	gus:ApplyNonResolutionSettings()
 	gus:SaveSettings()
+	applyShadowDistanceCVars()
 	log(message)
 end
 
@@ -1047,7 +1086,7 @@ local function ensureRevertHookRegistered()
 		local activeIndex = switcher:GetActiveWidgetIndex()
 		---@cast activeIndex integer
 		pendingVideoRevert = activeIndex == VIDEO_TAB_INDEX
-	---@diagnostic disable-next-line: redundant-parameter
+		---@diagnostic disable-next-line: redundant-parameter
 	end, function()
 		if not pendingVideoRevert then
 			return
@@ -1145,10 +1184,26 @@ local function start()
 	end)
 
 	ExecuteInGameThread(function()
+		applyShadowDistanceCVars()
 		if ensureHooksRegistered() then
 			injectExistingViews()
 		end
 	end)
+
+	-- WorldContext may not exist yet at script load; apply once when the first player spawns.
+	if not shadowDistanceApplied then
+		local restartFn = "/Script/Engine.PlayerController:ClientRestart"
+		local restartObj = StaticFindObject(restartFn)
+		if restartObj and restartObj:IsValid() then
+			local preId, postId
+			preId, postId = RegisterHook(restartFn, function()
+				applyShadowDistanceCVars()
+				if shadowDistanceApplied and preId and postId then
+					UnregisterHook(restartFn, preId, postId)
+				end
+			end)
+		end
+	end
 end
 
 start()
