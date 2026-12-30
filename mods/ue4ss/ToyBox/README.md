@@ -22,7 +22,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
     - `"none"` - Keep vanilla behavior (persist Auto/Manual across battles).
     - `"manualOnStory"` - Reset to **Manual** before story battles that ask you to choose between Turn-based and Real-time mode.
     - `"manualOnAll"` - Reset to **Manual** before every battle.
-- `maxSaveNameLength`: (default `0`) Increases the character limit for renaming manual saves beyond vanilla's `10` (e.g. `64`). Long names are ellipsized in the save list and show the full name in a tooltip on hover.
+- `noSaveNameLimit`: (default `true`) Removes the `10`-character limit when renaming manual saves. Long names are ellipsized in the save list and show the full name in a tooltip on hover.
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
 
 ## Notes

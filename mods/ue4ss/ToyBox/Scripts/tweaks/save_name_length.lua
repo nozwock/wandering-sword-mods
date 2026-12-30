@@ -28,6 +28,8 @@ local TEXT_LIB_PATH = "/Script/Engine.Default__KismetTextLibrary"
 -- Horizontal breathing room between the end of TXT_Scene and BTN_ModifyName / IMG_Screenshot.
 local TITLE_RIGHT_GAP = 12.0
 local ELLIPSIS = "…"
+-- Guardrail so an absurdly long pasted name cannot produce a giant tooltip widget.
+local TOOLTIP_MAX_CHARS = 1024
 
 -- EWidgetClipping::ClipToBounds
 local CLIP_TO_BOUNDS = 1
@@ -184,13 +186,7 @@ local function clearInputChangedDelegate(alert, log)
 end
 
 ---@param log ToyBoxLog
----@param maxLength integer
-function M.enable(log, maxLength)
-	local limit = math.floor(tonumber(maxLength) or 0)
-	if limit <= VANILLA_MAX_LENGTH then
-		return
-	end
-
+function M.enable(log)
 	---@type integer?
 	local pendingSlotIndex = nil
 	---@type ToyBox_SaveFilesCell?
@@ -242,17 +238,21 @@ function M.enable(log, maxLength)
 				end
 			end
 		end
+		local tipText = fullTitle
+		if utf8Length(tipText) > TOOLTIP_MAX_CHARS then
+			tipText = utf8Prefix(tipText, TOOLTIP_MAX_CHARS) .. ELLIPSIS
+		end
 		if tip and tip:IsValid() then
 			pcall(function()
 				local txtMain = tip.TXT_MAIN
 				if txtMain and txtMain:IsValid() then
-					txtMain:SetText(toFText(fullTitle))
+					txtMain:SetText(toFText(tipText))
 				end
 				btn:SetToolTip(tip)
 			end)
 		else
 			pcall(function()
-				btn:SetToolTipText(toFText(fullTitle))
+				btn:SetToolTipText(toFText(tipText))
 			end)
 		end
 	end
@@ -296,9 +296,12 @@ function M.enable(log, maxLength)
 				return alert.TXT_Input:GetText()
 			end)
 			if okText then
-				local typed = utf8Prefix(toLuaString(rawText), limit)
+				local typed = toLuaString(rawText)
 				local prefix10 = utf8Prefix(typed, VANILLA_MAX_LENGTH)
-				if utf8Length(typed) > VANILLA_MAX_LENGTH and (fullTitle == prefix10 or fullTitle:find(prefix10, 1, true)) then
+				if
+					utf8Length(typed) > VANILLA_MAX_LENGTH
+					and (fullTitle == prefix10 or fullTitle:find(prefix10, 1, true))
+				then
 					pendingSlotIndex = nil
 					pendingCell = nil
 					pendingAlert = nil
@@ -541,7 +544,7 @@ function M.enable(log, maxLength)
 		end)
 	end
 
-	log(string.format("Initialized save name max length tweak (%d chars).", limit))
+	log("Initialized no save name limit tweak.")
 end
 
 return M

@@ -14,7 +14,7 @@
 ---@field noCraftMaterials boolean
 ---@field noConsultCost boolean
 ---@field battleAutoMode ToyBoxBattleAutoMode
----@field maxSaveNameLength integer
+---@field noSaveNameLimit boolean
 ---@field difficultySwitcher boolean
 
 ---@alias ToyBoxLog fun(...: any)

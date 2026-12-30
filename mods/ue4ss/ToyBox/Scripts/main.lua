@@ -67,8 +67,8 @@ if Config.battleAutoMode and Config.battleAutoMode ~= "none" then
 	require("tweaks.battle_auto_mode").enable(log, Config.battleAutoMode)
 end
 
-if Config.maxSaveNameLength and Config.maxSaveNameLength > 10 then
-	require("tweaks.save_name_length").enable(log, Config.maxSaveNameLength)
+if Config.noSaveNameLimit then
+	require("tweaks.save_name_length").enable(log)
 end
 
 if Config.difficultySwitcher then
