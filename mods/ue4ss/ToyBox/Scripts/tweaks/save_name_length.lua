@@ -25,12 +25,9 @@ local SIMPLE_TIP_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Tips/simple/BPVE_SimpleT
 local WIDGET_LIB_PATH = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local TEXT_LIB_PATH = "/Script/Engine.Default__KismetTextLibrary"
 
--- BPVE_SaveFilesCell layout (740x128):
---   TXT_Scene starts at x=132, y=21.
---   BTN_ModifyName (manual cells only) sits at x=465 -> 333 px clear (~318 px with padding).
---   IMG_Screenshot starts at x=524 -> 392 px clear.
-local TITLE_MAX_WIDTH = 318.0
-local TITLE_SLOT_HEIGHT = 40.0
+-- Horizontal breathing room between the end of TXT_Scene and BTN_ModifyName / IMG_Screenshot.
+local TITLE_RIGHT_GAP = 12.0
+local ELLIPSIS = "…"
 
 -- EWidgetClipping::ClipToBounds
 local CLIP_TO_BOUNDS = 1
@@ -94,6 +91,79 @@ local function utf8Prefix(s, maxChars)
 		return s:sub(1, bytePos - 1)
 	end
 	return s
+end
+
+---@param cell ToyBox_SaveFilesCell
+---@param txtSlot UCanvasPanelSlot
+---@return number?
+local function getAvailableTitleWidth(cell, txtSlot)
+	local txtLeft = (txtSlot:GetPosition() --[[@as FVector2D]]).X
+	local btnModify = cell.BTN_ModifyName
+	if btnModify and btnModify:IsValid() then
+		local okVis, vis = pcall(function()
+			return btnModify:GetVisibility()
+		end)
+		-- Skip if Collapsed (1) or Hidden (2).
+		if not okVis or (vis ~= 1 and vis ~= 2) then
+			local btnSlot = btnModify.Slot --[[@as UCanvasPanelSlot?]]
+			if btnSlot and btnSlot:IsValid() then
+				local edge = (btnSlot:GetPosition() --[[@as FVector2D]]).X
+				if edge > txtLeft then
+					return edge - txtLeft - TITLE_RIGHT_GAP
+				end
+			end
+		end
+	end
+	local img = cell.IMG_Screenshot
+	if img and img:IsValid() then
+		local imgSlot = img.Slot --[[@as UCanvasPanelSlot?]]
+		local parent = txtSlot.Parent --[[@as UCanvasPanel?]]
+		local parentSlot = parent and parent:IsValid() and parent.Slot --[[@as UCanvasPanelSlot?]]
+		if imgSlot and imgSlot:IsValid() and parentSlot and parentSlot:IsValid() then
+			local parentWidth = (parentSlot:GetSize() --[[@as FVector2D]]).X
+			local edge = parentWidth
+				+ (imgSlot:GetPosition() --[[@as FVector2D]]).X
+				- (imgSlot:GetSize() --[[@as FVector2D]]).X
+			if edge > txtLeft then
+				return edge - txtLeft - TITLE_RIGHT_GAP
+			end
+		end
+	end
+	return nil
+end
+
+---@param txt UNeoUITextBlockBase
+---@param fullTitle string
+---@param maxWidth number
+---@return string, boolean
+local function ellipsizeToWidth(txt, fullTitle, maxWidth)
+	---@param s string
+	---@return number
+	local function measure(s)
+		txt:SetText(toFText(s))
+		txt:ForceLayoutPrepass()
+		local desired = txt:GetDesiredSize()
+		return (desired and type(desired.X) == "number") and desired.X or 0
+	end
+
+	if measure(fullTitle) <= maxWidth then
+		return fullTitle, false
+	end
+
+	local lo = 0
+	local hi = utf8Length(fullTitle)
+	local best = ELLIPSIS
+	while lo <= hi do
+		local mid = math.floor((lo + hi) / 2)
+		local candidate = utf8Prefix(fullTitle, mid):gsub("%s+$", "") .. ELLIPSIS
+		if measure(candidate) <= maxWidth then
+			best = candidate
+			lo = mid + 1
+		else
+			hi = mid - 1
+		end
+	end
+	return best, true
 end
 
 ---@param alert UJHNeoUIAlert_Content_Save
@@ -272,18 +342,23 @@ function M.enable(log, maxLength)
 		local overflows = false
 		pcall(function()
 			local slot = txt.Slot
-			txt:SetText(toFText(fullTitle))
-			if slot and slot:IsValid() then
-				---@cast slot UCanvasPanelSlot
-				slot:SetAutoSize(true)
-				txt:ForceLayoutPrepass()
-				local desired = txt:GetDesiredSize()
-				if desired and type(desired.X) == "number" then
-					overflows = desired.X > TITLE_MAX_WIDTH
-				end
-				slot:SetAutoSize(false)
-				slot:SetSize({ X = TITLE_MAX_WIDTH, Y = TITLE_SLOT_HEIGHT })
+			if not slot or not slot:IsValid() then
+				txt:SetText(toFText(fullTitle))
+				return
 			end
+			---@cast slot UCanvasPanelSlot
+			local maxWidth = getAvailableTitleWidth(cell, slot)
+			if not maxWidth or maxWidth <= 0 then
+				txt:SetText(toFText(fullTitle))
+				return
+			end
+			local slotHeight = (slot:GetSize() --[[@as FVector2D]]).Y
+			slot:SetAutoSize(true)
+			local display, truncated = ellipsizeToWidth(txt, fullTitle, maxWidth)
+			overflows = truncated
+			txt:SetText(toFText(display))
+			slot:SetAutoSize(false)
+			slot:SetSize({ X = maxWidth, Y = slotHeight })
 			txt:SetClipping(CLIP_TO_BOUNDS)
 		end)
 		if overflows then

@@ -36,6 +36,8 @@
 ---UJHNeoUISaveFilesCell Blueprint subclass fields from BPVE_SaveFilesCell_*.
 ---@class ToyBox_SaveFilesCell : UJHNeoUISaveFilesCell
 ---@field BtnMain UNeoUIButtonBase?
+---@field BTN_ModifyName UNeoUIButtonBase?
+---@field IMG_Screenshot UNeoUIImageBase?
 ---@field TXT_Scene UNeoUITextBlockBase?
 
 ---BPVE_SimpleTip_C Blueprint subclass fields.
