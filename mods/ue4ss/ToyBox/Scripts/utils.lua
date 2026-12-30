@@ -21,4 +21,24 @@ function M.safeRegisterHook(funcPath, preFn, postFn, log)
 	return ok
 end
 
+---@param value string|FString|FText|any
+---@return string
+function M.toLuaString(value)
+	if value == nil then
+		return ""
+	end
+	if type(value) == "string" then
+		return value
+	end
+	if type(value) == "userdata" then
+		local ok, str = pcall(function()
+			return value:ToString()
+		end)
+		if ok and type(str) == "string" then
+			return str
+		end
+	end
+	return tostring(value)
+end
+
 return M

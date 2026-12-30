@@ -1,5 +1,7 @@
 local ObjectCache = require("object_cache")
-local safeRegisterHook = require("utils").safeRegisterHook
+local utils = require("utils")
+local safeRegisterHook = utils.safeRegisterHook
+local toLuaString = utils.toLuaString
 
 local M = {}
 
@@ -33,26 +35,6 @@ local TOOLTIP_MAX_CHARS = 1024
 
 -- EWidgetClipping::ClipToBounds
 local CLIP_TO_BOUNDS = 1
-
----@param value string|FString|FText|any
----@return string
-local function toLuaString(value)
-	if value == nil then
-		return ""
-	end
-	if type(value) == "string" then
-		return value
-	end
-	if type(value) == "userdata" then
-		local ok, str = pcall(function()
-			return value:ToString()
-		end)
-		if ok and type(str) == "string" then
-			return str
-		end
-	end
-	return tostring(value)
-end
 
 ---@param str string
 ---@return FText
