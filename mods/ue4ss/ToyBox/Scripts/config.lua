@@ -52,4 +52,7 @@ return {
 
 	-- When true, adds a Difficulty dropdown to the top of Settings -> Others when a save is loaded.
 	difficultySwitcher = true,
+
+	-- When true, skips the confirmation prompt when using pills on a character.
+	skipPillWarning = true,
 }

@@ -16,6 +16,7 @@
 ---@field battleAutoMode ToyBoxBattleAutoMode
 ---@field noSaveNameLimit boolean
 ---@field difficultySwitcher boolean
+---@field skipPillWarning boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

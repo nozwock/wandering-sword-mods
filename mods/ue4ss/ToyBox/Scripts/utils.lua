@@ -41,4 +41,10 @@ function M.toLuaString(value)
 	return tostring(value)
 end
 
+---@param s string
+---@return string
+function M.normalizeNewlines(s)
+	return (s:gsub("\r\n", "\n"))
+end
+
 return M

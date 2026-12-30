@@ -74,3 +74,7 @@ end
 if Config.difficultySwitcher then
 	require("tweaks.difficulty_switcher").enable(log)
 end
+
+if Config.skipPillWarning then
+	require("tweaks.skip_pill_warning").enable(log)
+end

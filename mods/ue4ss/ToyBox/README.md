@@ -24,6 +24,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
     - `"manualOnAll"` - Reset to **Manual** before every battle.
 - `noSaveNameLimit`: (default `true`) Removes the `10`-character limit when renaming manual saves. Long names are ellipsized in the save list and show the full name in a tooltip on hover.
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
+- `skipPillWarning`: (default `true`) Skips the confirmation prompt when using pills on a character.
 
 ## Notes
 
