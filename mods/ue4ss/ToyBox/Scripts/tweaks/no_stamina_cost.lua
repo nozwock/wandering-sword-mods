@@ -1,4 +1,6 @@
-local safeRegisterHook = require("utils").safeRegisterHook
+local Utils = require("utils")
+local safeRegisterHook = Utils.safeRegisterHook
+local getTeamInfoById = Utils.getTeamInfoById
 
 local M = {}
 
@@ -7,30 +9,10 @@ local ACTION_TYPE_CATTR = 4
 local ACTION_TYPE_CBATTR = 9
 -- EPropertyType::JingLi (44)
 local PROPERTY_TYPE_JINGLI = 44
--- Player NPCId (matches native global at .rdata VA 0x1442847ac).
-local PLAYER_NPC_ID = 0
+-- Player NPCId (matches native global at .rdata VA 0x1442847ac in v1.24.32).
+local PLAYER_NPC_ID = Utils.PLAYER_NPC_ID
 -- Highest hardcoded Consult stamina check (0x144062298 = 60.0 without trait 0x19a2e).
 local MIN_CONSULT_JINGLI = 60.0
-
----@return UTeamInfo?
-local function getPlayerTeamInfo()
-	local teamMgr = FindFirstOf("TeamManager") --[[@as UTeamManager]]
-	if not teamMgr or not teamMgr:IsValid() then
-		return nil
-	end
-	---@type UTeamInfo?
-	local found = nil
-	pcall(function()
-		teamMgr.TeamInfos:ForEach(function(_, entryParam)
-			local info = entryParam:get() --[[@as UTeamInfo?]]
-			if info and info:IsValid() and info.NPCId == PLAYER_NPC_ID then
-				found = info
-				return true
-			end
-		end)
-	end)
-	return found
-end
 
 ---@param attrSet UJHAttributeSet
 ---@return float?, float?
@@ -214,7 +196,7 @@ function M.enable(log)
 	local function onConsultPre()
 		if consultDepth == 0 then
 			savedJingLi = nil
-			local teamInfo = getPlayerTeamInfo()
+			local teamInfo = getTeamInfoById(PLAYER_NPC_ID)
 			if teamInfo and teamInfo:IsValid() then
 				local attrSet = teamInfo.AttributeSet
 				if attrSet and attrSet:IsValid() then
@@ -251,7 +233,7 @@ function M.enable(log)
 		local saved = savedJingLi
 		savedJingLi = nil
 
-		local teamInfo = getPlayerTeamInfo()
+		local teamInfo = getTeamInfoById(PLAYER_NPC_ID)
 		if not teamInfo or not teamInfo:IsValid() then
 			return
 		end

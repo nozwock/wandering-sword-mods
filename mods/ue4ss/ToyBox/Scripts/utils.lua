@@ -1,4 +1,54 @@
+local ObjectCache = require("object_cache")
+
 local M = {}
+
+-- Player NPCId (matches native global at .rdata VA 0x1442847ac in v1.24.32).
+M.PLAYER_NPC_ID = 0
+
+---@param npcId integer
+---@return UTeamInfo?
+function M.getTeamInfoById(npcId)
+	local qfl = ObjectCache.getStatic("/Script/JH.Default__QuestFuncLib") --[[@as UQuestFuncLib?]]
+	if qfl then
+		local ok, info = pcall(function()
+			return qfl:GetTeamInfoById(npcId) --[[@as UTeamInfo?]]
+		end)
+		if ok and info and info:IsValid() then
+			return info
+		end
+	end
+
+	local teamMgr = ObjectCache.get("TeamManager") --[[@as UTeamManager?]]
+	if teamMgr then
+		---@type UTeamInfo?
+		local found = nil
+		pcall(function()
+			teamMgr.TeamInfos:ForEach(function(_, entryParam)
+				local info = entryParam:get() --[[@as UTeamInfo?]]
+				if info and info:IsValid() and info.NPCId == npcId then
+					found = info
+					return true
+				end
+			end)
+		end)
+		if found and found:IsValid() then
+			return found
+		end
+	end
+
+	local npcMgr = ObjectCache.get("NPCManager") --[[@as UNPCManager?]]
+	if npcMgr then
+		local ok, info = pcall(function()
+			local param = npcMgr.NPCInfos:Find(npcId) --[[@as RemoteUnrealParam<UTeamInfo>?]]
+			return param and param:get() or nil
+		end)
+		if ok and info and info:IsValid() then
+			return info
+		end
+	end
+
+	return nil
+end
 
 ---@param funcPath string
 ---@param preFn fun(...: RemoteUnrealParam): any

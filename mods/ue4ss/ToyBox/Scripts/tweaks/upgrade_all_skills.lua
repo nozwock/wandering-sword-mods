@@ -5,7 +5,6 @@ local Utils = require("utils")
 local M = {}
 
 local MAX_SKILL_LEVEL = 10
-local PROTAGONIST_NPC_ID = 0
 local BTN_GAP_PX = 18.0 -- matches gap between BTN_MaxUpgrading (-570) and BTN_WriteSkillBook (-340) with width 212
 local GAMEPAD_TIP_DEFAULT_X = -794.386
 local VISIBILITY_SELF_HIT_TEST_INVISIBLE = 4
@@ -26,6 +25,8 @@ local NPC_ID_PROP_NAME = "ToyBox_SkillCoreNPCId"
 local NPC_ID_FIELD_OFFSET = 0x150 -- UJHNeoUISkillCoreVM active NPCId (v1.24.32: 0x1410cc36a, 0x1410a7651)
 
 local safeRegisterHook = Utils.safeRegisterHook
+local getTeamInfoById = Utils.getTeamInfoById
+local PLAYER_NPC_ID = Utils.PLAYER_NPC_ID
 
 ---@param log ToyBoxLog
 local function registerNpcIdProp(log)
@@ -53,45 +54,7 @@ local function getActiveNpcId(vm)
 			return npcId
 		end
 	end
-	return PROTAGONIST_NPC_ID
-end
-
----@param npcId integer
----@return UTeamInfo?
-local function getTeamInfoById(npcId)
-	local qfl = ObjectCache.getStatic("/Script/JH.Default__QuestFuncLib") --[[@as UQuestFuncLib?]]
-	if qfl then
-		local ok, info = pcall(function()
-			return qfl:GetTeamInfoById(npcId)
-		end)
-		if ok and info and info:IsValid() then
-			return info --[[@as UTeamInfo]]
-		end
-	end
-
-	local teamMgr = ObjectCache.get("TeamManager") --[[@as UTeamManager?]]
-	if teamMgr then
-		local ok, found = pcall(function()
-			---@type UTeamInfo?
-			local result = nil
-			local infos = teamMgr.TeamInfos
-			if infos then
-				for i = 1, #infos do
-					local info = infos[i]
-					if info and info:IsValid() and info.NPCId == npcId then
-						result = info
-						break
-					end
-				end
-			end
-			return result
-		end)
-		if ok and found and found:IsValid() then
-			return found
-		end
-	end
-
-	return nil
+	return PLAYER_NPC_ID
 end
 
 ---@param view ToyBox_SkillCoreView?

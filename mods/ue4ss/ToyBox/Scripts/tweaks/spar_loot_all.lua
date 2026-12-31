@@ -1,36 +1,13 @@
-local safeRegisterHook = require("utils").safeRegisterHook
+local Utils = require("utils")
+local safeRegisterHook = Utils.safeRegisterHook
+local getTeamInfoById = Utils.getTeamInfoById
 
 local M = {}
 
--- Player NPCId (matches native global at .rdata VA 0x1442847ac).
-local PLAYER_NPC_ID = 0
+-- Player NPCId (matches native global at .rdata VA 0x1442847ac in v1.24.32).
+local PLAYER_NPC_ID = Utils.PLAYER_NPC_ID
 -- Safety cap per item stack when transferring stackable items via SwapNPCItemSpec.
 local MAX_STACK_TRANSFER = 999
-
----@param npcId int32
----@return UTeamInfo?
-local function getNPCTeamInfo(npcId)
-	local npcMgr = FindFirstOf("NPCManager") --[[@as UNPCManager]]
-	if npcMgr and npcMgr:IsValid() then
-		local ok, info = pcall(function()
-			local param = npcMgr.NPCInfos:Find(npcId) --[[@as RemoteUnrealParam<UTeamInfo>?]]
-			return param and param:get() or nil
-		end)
-		if ok and info and info:IsValid() then
-			return info
-		end
-	end
-	local questFuncLib = StaticFindObject("/Script/JH.Default__QuestFuncLib") --[[@as UQuestFuncLib]]
-	if questFuncLib and questFuncLib:IsValid() then
-		local ok, info = pcall(function()
-			return questFuncLib:GetTeamInfoById(npcId) --[[@as UTeamInfo?]]
-		end)
-		if ok and info and info:IsValid() then
-			return info
-		end
-	end
-	return nil
-end
 
 ---@param spec UItemInfoSpec
 ---@return boolean canTake, boolean canStack
@@ -58,7 +35,7 @@ local function transferRemainingNPCItems(npcId, log)
 		return nil
 	end
 
-	local npcInfo = getNPCTeamInfo(npcId)
+	local npcInfo = getTeamInfoById(npcId)
 	if not npcInfo or not npcInfo:IsValid() then
 		return nil
 	end
