@@ -1,6 +1,7 @@
 local UEHelpers = require("UEHelpers.UEHelpers")
 local ObjectCache = require("object_cache")
 local Utils = require("utils")
+local Locale = require("locale")
 
 local M = {}
 
@@ -286,7 +287,7 @@ function M.enable(log)
 				error("WidgetBlueprintLibrary:Create returned invalid button")
 			end
 
-			local label = FText("Upgrade All")
+			local label = FText(Locale.get("UpgradeAll"))
 			btn.TXT_Title = label
 			btn:UpdateTitle(label)
 

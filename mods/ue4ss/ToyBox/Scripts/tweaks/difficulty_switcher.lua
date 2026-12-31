@@ -1,5 +1,6 @@
 local UEHelpers = require("UEHelpers.UEHelpers")
 local ObjectCache = require("object_cache")
+local Locale = require("locale")
 
 local M = {}
 
@@ -83,20 +84,12 @@ local CONFIG_VIEW_SHOW_FN = CONFIG_VIEW_CLASS_PATH .. ":EVT_VisualShow"
 local CONFIG_VIEW_TAB_SYNC_FN = CONFIG_VIEW_CLASS_PATH .. ":EVT_SyncTabIndex"
 local VIDEO_ITEM_SELECTION_FN = VIDEO_ITEM_CLASS_PATH
 	.. ":BndEvt__BPVE_JHConfigVideoItem2_CB_Main_K2Node_ComponentBoundEvent_0_OnSelectionChangedEvent__DelegateSignature"
-local L10N_UPDATE_FN = "/Script/NeoUI.NeoUIL10NCenter:UpdateLanAndLocal"
-
 local CUSTOM_CATEGORY_ID = 99
 local DIFFICULTY_LINE_ID = 200 -- Distinct from GraphicsOptions (99-107) and vanilla Others (CategoryId 1, LineId 0-10)
 local OTHERS_TAB_INDEX = 5 -- CT_Contents slot[5] / BTN_Others.TabIndex in BPMV_ConfigView2
 local ROW_BOTTOM_PADDING = 5.0
 
--- Mirror UE4 enum values (see NeoUI_enums.lua / UMG_enums.lua / SlateCore_enums.lua)
-local ENeoL10NCode = {
-	ZH_Hans = 0,
-	ZH_Hant = 1,
-	EN = 2,
-}
-
+-- Mirror UE4 enum values (see UMG_enums.lua / SlateCore_enums.lua)
 local ESlateVisibility = {
 	Visible = 0,
 	Collapsed = 1,
@@ -143,36 +136,19 @@ local DIFFICULTIES = {
 	{ label = "Extreme", value = "4", mode = 4 },
 }
 
----@type table<ENeoL10NCode, ToyBoxDifficultyLabels>
-local LABELS_BY_LANG = {
-	[ENeoL10NCode.ZH_Hans] = {
-		title = "难度",
-		[1] = "简单",
-		[2] = "普通",
-		[3] = "困难",
-		[4] = "极难",
-	},
-	[ENeoL10NCode.ZH_Hant] = {
-		title = "難度",
-		[1] = "簡單",
-		[2] = "普通",
-		[3] = "困難",
-		[4] = "極難",
-	},
-	[ENeoL10NCode.EN] = {
-		title = "Difficulty",
-		[1] = "Easy",
-		[2] = "Normal",
-		[3] = "Hard",
-		[4] = "Extreme",
-	},
+---@type table<integer, string>
+local DIFFICULTY_LOC_KEYS = {
+	[1] = "DifficultyEasy",
+	[2] = "DifficultyNormal",
+	[3] = "DifficultyHard",
+	[4] = "DifficultyExtreme",
 }
 
 ---@type table<string, EDifficultyMode>
 local LABEL_TO_MODE = {}
-for _, labels in pairs(LABELS_BY_LANG) do
+for _, lang in pairs(Locale.Lang) do
 	for _, entry in ipairs(DIFFICULTIES) do
-		LABEL_TO_MODE[labels[entry.mode]] = entry.mode
+		LABEL_TO_MODE[Locale.get(DIFFICULTY_LOC_KEYS[entry.mode], lang)] = entry.mode
 	end
 end
 
@@ -929,24 +905,16 @@ function M.setDifficulty(mode)
 	return true
 end
 
----@return ENeoL10NCode
-local function getCurrentLangCode()
-	local l10n = ObjectCache.getStatic("/Script/NeoUI.Default__NeoUIL10NCenter") --[[@as UNeoUIL10NCenter?]]
-	if l10n then
-		local ok, code = pcall(function()
-			return l10n:L10N_CurLanCode()
-		end)
-		if ok and code ~= nil then
-			return code
-		end
-	end
-	return ENeoL10NCode.EN
-end
-
 ---@return ToyBoxDifficultyLabels
 local function getLabels()
-	local langCode = getCurrentLangCode()
-	return LABELS_BY_LANG[langCode] or LABELS_BY_LANG[ENeoL10NCode.EN]
+	local lang = Locale.getLanguage()
+	return {
+		title = Locale.get("Difficulty", lang),
+		[1] = Locale.get("DifficultyEasy", lang),
+		[2] = Locale.get("DifficultyNormal", lang),
+		[3] = Locale.get("DifficultyHard", lang),
+		[4] = Locale.get("DifficultyExtreme", lang),
+	}
 end
 
 ---@param othersView UBPMV_JHConfigOthers_C
@@ -1225,15 +1193,9 @@ local function ensureLangHookRegistered()
 	if langHookRegistered then
 		return true
 	end
-	local fn = StaticFindObject(L10N_UPDATE_FN)
-	if not fn or not fn:IsValid() then
+	if not Locale.onLanguageChange(syncCachedView) then
 		return false
 	end
-	-- UE4SS supports a 3rd post-hook callback for native UFunctions; Types.lua only declares 2 args.
-	---@diagnostic disable-next-line: redundant-parameter
-	RegisterHook(L10N_UPDATE_FN, function() end, function()
-		ExecuteInGameThread(syncCachedView)
-	end)
 	langHookRegistered = true
 	return true
 end

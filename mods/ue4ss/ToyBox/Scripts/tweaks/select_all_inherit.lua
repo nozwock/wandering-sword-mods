@@ -2,6 +2,7 @@ local M = {}
 
 local ObjectCache = require("object_cache")
 local safeRegisterHook = require("utils").safeRegisterHook
+local Locale = require("locale")
 local UEHelpers = require("UEHelpers")
 
 -- BtnIndex / group mapping on BPMV_NGP_Departure:
@@ -561,7 +562,7 @@ function M.enable(log, config)
 				error("WidgetBlueprintLibrary:Create returned invalid button")
 			end
 
-			local label = FText("Select All")
+			local label = FText(Locale.get("SelectAll"))
 			btn.TXT_Title = label
 			btn:UpdateTitle(label)
 
