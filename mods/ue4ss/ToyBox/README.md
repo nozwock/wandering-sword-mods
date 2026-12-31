@@ -6,7 +6,7 @@ A UE4SS mod with configurable tweaks and cheats.
 
 ## Configuration
 
-Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
+Edit [`Scripts/config.lua`](src/config.lua) to toggle each option:
 
 - `zeroInheritanceCosts`: (default `false`) Sets all Inheritance Library costs to `0` so you can unlock anything.
 - `multiLegacy`: (default `true`) Allows selecting multiple Legacies at once in the Inheritance Library.
