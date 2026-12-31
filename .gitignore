@@ -6,6 +6,8 @@
 
 # Build directories
 dist/
+build/
+.lua_modules/
 
 # Compiled Lua sources
 luac.out
