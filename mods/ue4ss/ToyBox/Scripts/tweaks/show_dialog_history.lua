@@ -12,8 +12,15 @@ local DIALOG_MAIN_SHOW_DATA_FN = DIALOG_MAIN_CLASS_PATH .. ":EVT_ShowMainData"
 local DIALOG_NARRATION_SHOW_DATA_FN =
 	"/Game/JH/JHNeoUI/Modules/Dialog/BPVE_DialogModule_Narration.BPVE_DialogModule_Narration_C:EVT_ShowMainData"
 local SHOW_MODULE_SINGULAR_FN = "/Script/NeoUI.NeoUISubsystem:ShowModuleSingular"
+local HIDE_MODULE_SINGULAR_FN = "/Script/NeoUI.NeoUISubsystem:HideModuleSingular"
+local PLAYER_CONTROLLER_ESCAPE_FN = "/Script/JH.JHPlayerController:Escape"
+local SKIP_CG_START_ANIM_FN = "/Game/JH/UI/Common/UWBP_SkipCG.UWBP_SkipCG_C:EVT_StartLongPressAnim"
+local SKIP_CG_CONSOLE_START_ANIM_FN = "/Game/JH/UI/Common/UWBPC_SkipCG.UWBPC_SkipCG_C:EVT_StartLongPressAnim"
 local DIALOG_HISTORY_VIEW_CLASS = "JHNeoUIDialogHistoryView"
+local UI_MANAGER_CLASS = "UIManager"
 local BUTTON_GAP_Y = 8.0
+local SLATE_VISIBILITY_COLLAPSED = 1
+local SLATE_VISIBILITY_HIDDEN = 2
 
 -- The game pushes every line of a dialog group into history up front via OpenDialogAction
 -- (v1.24.32: 0x140fea1c0) / OpenNarrationAction (v1.24.32: 0x140fea626) before starting the
@@ -115,10 +122,135 @@ function M.enable(log)
 	local hookedRender = false
 	local hookedMainData = false
 	local hookedNarrationData = false
+	local hookedSkipCG = false
+	local hookedSkipCGConsole = false
 	local groupActive = false
 	---@type string[]
 	local lastGroupTexts = {}
 	local currentLineIndex = 0
+	---@type integer?
+	local savedSkipVisibility = nil
+
+	---@return USkipCGWidget?
+	local function getSkipCGWidget()
+		local uiManager = objectCache.get(UI_MANAGER_CLASS) --[[@as UUIManager?]]
+		if not uiManager or not uiManager:IsValid() then
+			return nil
+		end
+		local ok, widget = pcall(function()
+			return uiManager:GetSkipCGWidget() --[[@as USkipCGWidget?]]
+		end)
+		if ok and widget and widget:IsValid() then
+			return widget
+		end
+		return nil
+	end
+
+	---@return boolean
+	local function isDialogHistoryOpen()
+		local historyView = objectCache.get(DIALOG_HISTORY_VIEW_CLASS) --[[@as UJHNeoUIDialogHistoryView?]]
+		if not historyView or not historyView:IsValid() then
+			return false
+		end
+		local ok, open = pcall(function()
+			if not historyView:IsVisible() then
+				return false
+			end
+			if historyView:IsInViewport() then
+				return true
+			end
+			local parent = historyView:GetParent()
+			return parent ~= nil and parent:IsValid()
+		end)
+		return ok and open == true
+	end
+
+	local function restoreSkipCG()
+		if savedSkipVisibility == nil then
+			return
+		end
+		local visToRestore = savedSkipVisibility
+		savedSkipVisibility = nil
+		local skipWidget = getSkipCGWidget()
+		if not skipWidget then
+			return
+		end
+		local ok, err = pcall(function()
+			skipWidget:SetVisibility(visToRestore)
+		end)
+		if not ok then
+			log("Warning: failed to restore SkipCG widget visibility:", err)
+		end
+	end
+
+	local function restoreSkipCGIfClosed()
+		if savedSkipVisibility ~= nil and not isDialogHistoryOpen() then
+			restoreSkipCG()
+		end
+	end
+
+	-- Unlike CT_AutoPlay (inside BPVE_DialogModuleMain, below BPMV_DialogHistory), SkipCGWidget
+	-- lives on UUIManager at a higher Z-order, so it renders over Memories. Any key press raises
+	-- its RenderOpacity back to 1.0 (v1.24.32: 0x14125e850), guarded only by IsVisible(), so
+	-- collapse Visibility while Memories is open instead of zeroing opacity. Both keyboard
+	-- (v1.24.32: 0x1411344f5) and gamepad (v1.24.32: 0x14113a344) hold-to-skip invoke
+	-- EVT_StartLongPressAnim via ProcessEvent, which we stop immediately while open.
+	---@param skipWidget USkipCGWidget?
+	local function suppressSkipCG(skipWidget)
+		skipWidget = skipWidget or getSkipCGWidget()
+		if not skipWidget or not skipWidget:IsValid() then
+			return
+		end
+		local ok, err = pcall(function()
+			if savedSkipVisibility == nil then
+				local vis = skipWidget:GetVisibility() --[[@as integer]]
+				if vis ~= SLATE_VISIBILITY_COLLAPSED and vis ~= SLATE_VISIBILITY_HIDDEN then
+					savedSkipVisibility = vis
+				end
+			end
+			skipWidget:EVT_StopLongPressAnim()
+			if savedSkipVisibility ~= nil then
+				skipWidget:SetVisibility(SLATE_VISIBILITY_COLLAPSED)
+			end
+		end)
+		if not ok then
+			log("Warning: failed to hide SkipCG widget while DialogHistory is open:", err)
+		end
+	end
+
+	---@param Context RemoteUnrealParam<USkipCGWidget>
+	local function onStartLongPressAnimPost(Context)
+		local skipWidget = Context:get()
+		if not skipWidget or not skipWidget:IsValid() then
+			return
+		end
+		if isDialogHistoryOpen() then
+			suppressSkipCG(skipWidget)
+		elseif savedSkipVisibility ~= nil then
+			restoreSkipCG()
+		end
+	end
+
+	---@return boolean
+	local function tryHookSkipCG()
+		if not hookedSkipCG then
+			local fn = StaticFindObject(SKIP_CG_START_ANIM_FN)
+			if fn and fn:IsValid() then
+				if safeRegisterHook(SKIP_CG_START_ANIM_FN, onStartLongPressAnimPost, nil, log) then
+					hookedSkipCG = true
+				end
+			end
+		end
+		if not hookedSkipCGConsole then
+			local fn = StaticFindObject(SKIP_CG_CONSOLE_START_ANIM_FN)
+			if fn and fn:IsValid() then
+				if safeRegisterHook(SKIP_CG_CONSOLE_START_ANIM_FN, onStartLongPressAnimPost, nil, log) then
+					hookedSkipCGConsole = true
+				end
+			end
+		end
+		return hookedSkipCG and hookedSkipCGConsole
+	end
 
 	---@param Context RemoteUnrealParam<UBPVE_DialogModuleMain_C>
 	local function onRenderViewPost(Context)
@@ -141,6 +273,7 @@ function M.enable(log)
 
 	---@param Context RemoteUnrealParam<UBPVE_DialogModuleMain_C>
 	local function onShowMainDataPost(Context)
+		restoreSkipCGIfClosed()
 		local view = Context:get()
 		if not view or not view:IsValid() then
 			return
@@ -254,7 +387,17 @@ function M.enable(log)
 		end)
 	end
 
+	if not tryHookSkipCG() then
+		---@param _ USkipCGWidget
+		---@diagnostic disable-next-line: redundant-parameter
+		NotifyOnNewObject("/Script/JH.SkipCGWidget", function(_)
+			---@diagnostic disable-next-line: redundant-return-value
+			return tryHookSkipCG()
+		end)
+	end
+
 	local pendingTrim = false
+	local pendingRestoreSkipCG = false
 	-- Note: UE4SS native /Script/ post-hooks receive the return value (here a UObject*) instead of
 	-- input params, so capture ModuleID in the pre-hook and trim after ShowModuleSingular returns.
 	-- (Gamepad shortcut calls v1.24.32: 0x1413c9b70 directly in C++, bypassing ShowModuleSingular.)
@@ -265,7 +408,23 @@ function M.enable(log)
 		if pendingTrim then
 			pendingTrim = false
 			trimDialogHistoryView()
+			tryHookSkipCG()
+			suppressSkipCG()
 		end
+	end, log)
+
+	safeRegisterHook(HIDE_MODULE_SINGULAR_FN, function(_, ModuleIDParam)
+		local moduleId = toLuaString(ModuleIDParam:get())
+		pendingRestoreSkipCG = (moduleId == "DialogHistory")
+	end, function()
+		if pendingRestoreSkipCG then
+			pendingRestoreSkipCG = false
+			restoreSkipCG()
+		end
+	end, log)
+
+	safeRegisterHook(PLAYER_CONTROLLER_ESCAPE_FN, function() end, function()
+		restoreSkipCGIfClosed()
 	end, log)
 
 	log("Initialized always show dialog history tweak.")
