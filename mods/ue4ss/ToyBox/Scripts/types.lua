@@ -20,6 +20,7 @@
 ---@field skipPillWarningExcludeIds integer[]?
 ---@field alwaysShowDialogHistory boolean
 ---@field upgradeAllSkills boolean
+---@field sparShareMP number
 
 ---@alias ToyBoxLog fun(...: any)
 

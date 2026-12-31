@@ -86,3 +86,7 @@ end
 if Config.upgradeAllSkills then
 	require("tweaks.upgrade_all_skills").enable(log)
 end
+
+if type(Config.sparShareMP) == "number" and Config.sparShareMP > 0 then
+	require("tweaks.spar_share_mp").enable(log, Config.sparShareMP)
+end

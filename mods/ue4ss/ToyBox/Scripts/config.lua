@@ -76,4 +76,9 @@ return {
 	-- When true, adds an "Upgrade All" button in the Martial Art pane to max out learned skills in
 	-- order until you run out of Martial Points.
 	upgradeAllSkills = true,
+
+	-- Fraction of the protagonist's Martial Points earned from winning a spar that is also granted
+	-- to other party members (0.3 = 30%, matching the benched share in normal battles).
+	-- Set to 0 or less to disable.
+	sparShareMP = 0.3,
 }
