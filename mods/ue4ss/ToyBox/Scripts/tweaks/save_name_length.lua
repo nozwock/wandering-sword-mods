@@ -263,6 +263,17 @@ function M.enable(log)
 			return
 		end
 
+		-- Empty/deleted slots still report stale user_notes/scene_name via GetSaveTitle();
+		-- the cell Blueprint checks is_valid > 0 and sets TXT_Scene to " " for empty slots.
+		local okValid, isValid = pcall(function()
+			---@diagnostic disable-next-line: param-type-mismatch
+			return cell:GetValueSafe_Int32("is_valid")
+		end)
+		if okValid and type(isValid) == "number" and isValid <= 0 then
+			clearCellTooltip(cell)
+			return
+		end
+
 		local okTitle, rawTitle = pcall(function()
 			return cell:GetSaveTitle()
 		end)
