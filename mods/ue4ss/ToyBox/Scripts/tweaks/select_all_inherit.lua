@@ -6,14 +6,14 @@ local Locale = require("locale")
 local UEHelpers = require("UEHelpers")
 
 -- BtnIndex / group mapping on BPMV_NGP_Departure:
---   0 = Difficulty (visible, no-op when pressed)
+--   0 = Difficulty (disabled)
 --   1 = Property (Attributes)
 --   2 = Workmanship (Life Skill Mastery)
 --   3 = Item
 --   4 = Blueprint
 --   5 = Skill (Martial Arts)
 --   6 = SkillBook (Manuals)
---   7 = Inheritance (Legacies - only when multiLegacy is enabled)
+--   7 = Inheritance (Legacies - disabled when multiLegacy is false)
 --   8 = Skin (Cloths / Skins)
 local GROUP_DIFFICULTY = 0
 local GROUP_PROPERTY = 1
@@ -25,8 +25,6 @@ local GROUP_SKILLBOOK = 6
 local GROUP_INHERITANCE = 7
 local GROUP_SKIN = 8
 
-local VISIBILITY_VISIBLE = 0
-local VISIBILITY_COLLAPSED = 1
 local VISIBILITY_SELF_HIT_TEST_INVISIBLE = 4
 
 local BTN_GAP_PX = 16
@@ -59,16 +57,6 @@ local function registerCustomIntProp(classPath, propName, offset)
 		})
 	end)
 	return ok, err
-end
-
----@param group integer
----@param config ToyBoxConfig
----@return boolean
-local function isButtonVisibleForGroup(group, config)
-	if group == GROUP_INHERITANCE then
-		return config.multiLegacy == true
-	end
-	return group >= GROUP_DIFFICULTY and group <= GROUP_SKIN
 end
 
 ---@param group integer
@@ -379,19 +367,22 @@ end
 ---@param config ToyBoxConfig
 ---@param log ToyBoxLog
 ---@return boolean
-local function updateSelectAllVisibility(btn, group, config, log)
+local function updateSelectAllState(btn, group, config, log)
 	if not btn or not btn:IsValid() then
 		return false
 	end
-	local visible = isButtonVisibleForGroup(group, config)
-	local targetVis = visible and VISIBILITY_VISIBLE or VISIBILITY_COLLAPSED
+	local enabled = isButtonAllowedForGroup(group, config)
 	local ok, err = pcall(function()
-		btn:SetVisibility(targetVis)
+		if enabled then
+			btn:GotoNormalStatus()
+		else
+			btn:GotoDisableStatus()
+		end
 	end)
 	if not ok and log then
-		log("Warning: SetVisibility failed:", err)
+		log("Warning: failed to update Select All button status:", err)
 	end
-	return visible
+	return enabled
 end
 
 ---@param view ToyBox_DepartureView?
@@ -448,7 +439,7 @@ function M.enable(log, config)
 
 	---@param view ToyBox_DepartureView?
 	---@param group integer?
-	local function applyGroupVisibility(view, group)
+	local function applyGroupState(view, group)
 		if not selectAllBtn or not selectAllBtn:IsValid() then
 			return
 		end
@@ -457,7 +448,7 @@ function M.enable(log, config)
 		end
 		if group ~= lastGroup then
 			lastGroup = group
-			updateSelectAllVisibility(selectAllBtn, group, config, log)
+			updateSelectAllState(selectAllBtn, group, config, log)
 		end
 	end
 
@@ -472,7 +463,7 @@ function M.enable(log, config)
 				stopTabWatcher()
 				return
 			end
-			applyGroupVisibility(view, getActiveGroup(view))
+			applyGroupState(view, getActiveGroup(view))
 		end)
 	end
 
@@ -524,7 +515,7 @@ function M.enable(log, config)
 				return selectAllBtn:GetOuter():GetAddress() == view:GetAddress()
 			end)
 			if outerOk and isSameView then
-				applyGroupVisibility(view, getActiveGroup(view))
+				applyGroupState(view, getActiveGroup(view))
 				startTabWatcher()
 				return
 			end
@@ -608,7 +599,7 @@ function M.enable(log, config)
 			selectAllBtn = btn
 			lastGroup = nil
 			ensureButtonHooks()
-			applyGroupVisibility(view, group)
+			applyGroupState(view, group)
 			startTabWatcher()
 		end)
 		if not ok then
@@ -653,7 +644,7 @@ function M.enable(log, config)
 	local function onGroupSwitched(group)
 		ExecuteInGameThread(function()
 			if selectAllBtn and selectAllBtn:IsValid() then
-				applyGroupVisibility(ObjectCache.get("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView?]], group)
+				applyGroupState(ObjectCache.get("BPMV_NGP_Departure_C") --[[@as ToyBox_DepartureView?]], group)
 			else
 				ensureSelectAllButton()
 			end
