@@ -72,4 +72,8 @@ return {
 	-- only when choices are shown. Also hides upcoming lines you haven't reached yet (the game adds
 	-- a whole dialogue section to Memories at once). Does not apply to the gamepad shortcut.
 	alwaysShowDialogHistory = true,
+
+	-- When true, adds an "Upgrade All" button in the Martial Art pane to max out learned skills in
+	-- order until you run out of Martial Points.
+	upgradeAllSkills = true,
 }

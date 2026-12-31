@@ -19,6 +19,7 @@
 ---@field skipPillWarning boolean
 ---@field skipPillWarningExcludeIds integer[]?
 ---@field alwaysShowDialogHistory boolean
+---@field upgradeAllSkills boolean
 
 ---@alias ToyBoxLog fun(...: any)
 
@@ -46,3 +47,12 @@
 ---BPVE_SimpleTip_C Blueprint subclass fields.
 ---@class ToyBox_SimpleTip : UUserWidget
 ---@field TXT_MAIN UNeoUITextBlockBase?
+
+---UJHNeoUISkillCoreView Blueprint subclass fields from BPMV_SkillCore.
+---@class ToyBox_SkillCoreView : UJHNeoUISkillCoreView
+---@field BTN_MaxUpgrading UJHCommon_Btn_Free_C?
+---@field IMG_GamepadKeyTip_X UWidget?
+
+---UJHNeoUISkillCoreVM with ToyBox custom property exposing active NPCId.
+---@class ToyBox_SkillCoreVM : UJHNeoUISkillCoreVM
+---@field ToyBox_SkillCoreNPCId int32 Active NPCId (0x150)

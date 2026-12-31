@@ -82,3 +82,7 @@ end
 if Config.alwaysShowDialogHistory then
 	require("tweaks.show_dialog_history").enable(log)
 end
+
+if Config.upgradeAllSkills then
+	require("tweaks.upgrade_all_skills").enable(log)
+end

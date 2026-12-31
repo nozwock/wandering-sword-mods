@@ -26,6 +26,7 @@ Edit [`Scripts/config.lua`](Scripts/config.lua) to toggle each option:
 - `difficultySwitcher`: (default `true`) Adds a **Difficulty** dropdown to the top of **Settings -> Others** when a save is loaded.
 - `skipPillWarning`: (default `true`) Skips the confirmation prompt when using pills on a character.
 - `alwaysShowDialogHistory`: (default `true`) Keeps the **Memories** (dialog history) button visible during every dialogue line, not only when choices are shown. Also hides upcoming lines you haven't reached yet (the game adds a whole dialogue section to Memories at once). Does not apply to the gamepad shortcut.
+- `upgradeAllSkills`: (default `true`) Adds an **Upgrade All** button in the Martial Art pane to max out learned skills in order until you run out of Martial Points.
 
 ## Notes
 
