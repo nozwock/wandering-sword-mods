@@ -22,6 +22,8 @@
 ---@field upgradeAllSkills boolean
 ---@field sparShareMP number
 ---@field meridianRefineCost integer
+---@field aiFirstCultivation boolean
+---@field aiFirstCultivationAllowRecovery boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

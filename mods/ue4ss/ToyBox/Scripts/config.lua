@@ -87,4 +87,12 @@ return {
 	-- available pill denomination).
 	-- Set to 0 or less to disable.
 	meridianRefineCost = 50,
+
+	-- When true, party members in Auto mode pick the first usable equipped cultivation skill in
+	-- slot order instead of vanilla's priority order.
+	aiFirstCultivation = false,
+
+	-- When true (and aiFirstCultivation is true), still keep vanilla healing/mana-recovery picks
+	-- when HP is below 50% or MP is below 30%. Set to false to always follow slot order.
+	aiFirstCultivationAllowRecovery = true,
 }

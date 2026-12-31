@@ -94,3 +94,7 @@ end
 if type(Config.meridianRefineCost) == "number" and Config.meridianRefineCost > 0 then
 	require("tweaks.meridian_refine").enable(log, math.floor(Config.meridianRefineCost))
 end
+
+if Config.aiFirstCultivation then
+	require("tweaks.ai_first_cultivation").enable(log, Config.aiFirstCultivationAllowRecovery)
+end
