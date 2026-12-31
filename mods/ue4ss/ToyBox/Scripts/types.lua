@@ -21,6 +21,7 @@
 ---@field alwaysShowDialogHistory boolean
 ---@field upgradeAllSkills boolean
 ---@field sparShareMP number
+---@field meridianRefineCost integer
 
 ---@alias ToyBoxLog fun(...: any)
 
@@ -57,3 +58,36 @@
 ---UJHNeoUISkillCoreVM with ToyBox custom property exposing active NPCId.
 ---@class ToyBox_SkillCoreVM : UJHNeoUISkillCoreVM
 ---@field ToyBox_SkillCoreNPCId int32 Active NPCId (0x150)
+
+---UJHNeoUIMeridianView Blueprint subclass fields from BPMV_PrimeMeridian.
+---@class ToyBox_MeridianView : UJHNeoUIMeridianView
+---@field PureBackground UCanvasPanel?
+---@field BTN_ResetMeridian2 UJHCommon_Btn_C?
+
+---UJHNeoUIMeridianVM with ToyBox custom property exposing active NPCId.
+---@class ToyBox_MeridianVM : UJHNeoUIMeridianVM
+---@field ToyBox_MeridianNPCId int32 Active NPCId (0x150)
+
+---UJHNeoUIAlertBaseContent with ToyBox custom properties for AlertView FWeakObjectPtr.
+---@class ToyBox_AlertBaseContent : UJHNeoUIAlertBaseContent
+---@field ToyBox_AlertViewWeakIdx int32 AlertView FWeakObjectPtr ObjectIndex (0x274)
+---@field ToyBox_AlertViewWeakSerial int32 AlertView FWeakObjectPtr SerialNumber (0x278)
+
+---BPVE_AlertContent_SPNote_C Blueprint subclass fields and ToyBox custom properties.
+---@class ToyBox_AlertContent_SPNote : UJHNeoUIAlertContent_SPNote
+---@field TXT_CountTip UNeoUITextBlockBase?
+---@field AlertBTN_GamepadTip UWidget?
+---@field CT_CountOperator UWidget?
+---@field CT_GAA UWidget?
+---@field GP_Btn1 UWidget?
+---@field GP_Btn2 UWidget?
+---@field IMG_GamepadTip_Trading UWidget?
+---@field EVT_SyncWithGlobalInputMode fun(self: ToyBox_AlertContent_SPNote)
+---@field ToyBox_AlertViewWeakIdx int32 AlertView FWeakObjectPtr ObjectIndex (0x274)
+---@field ToyBox_AlertViewWeakSerial int32 AlertView FWeakObjectPtr SerialNumber (0x278)
+---@field ToyBox_SPNoteCurrentCount int32 Current count (0x300)
+---@field ToyBox_SPNoteMaxCount int32 Max count (0x304)
+---@field ToyBox_SPNoteMaxStacks int32 Max stacks for title (0x320)
+---@field ToyBox_SPNoteTotalPoints int32 Total points (0x324)
+---@field ToyBox_SPNoteUnitCost int32 Points per stack (0x328)
+---@field ToyBox_SPNoteCurrentStacks int32 Current stacks (0x32c)

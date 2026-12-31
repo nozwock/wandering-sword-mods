@@ -81,4 +81,10 @@ return {
 	-- to other party members (0.3 = 30%, matching the benched share in normal battles).
 	-- Set to 0 or less to disable.
 	sparShareMP = 0.3,
+
+	-- Meridian Points required per stack when using "Refine Pills" in the Meridian Map pane to
+	-- convert Meridian Points into equivalent transferable pills (values > 0 snap to the nearest
+	-- available pill denomination).
+	-- Set to 0 or less to disable.
+	meridianRefineCost = 50,
 }

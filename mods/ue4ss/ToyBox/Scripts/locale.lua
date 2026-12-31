@@ -9,6 +9,31 @@ local Lang = {
 
 ---@type table<string, table<integer, string>>
 local Strings = {
+	Confirm = {
+		[Lang.ZH_Hans] = "确定",
+		[Lang.ZH_Hant] = "確定",
+		[Lang.EN] = "Confirm",
+	},
+	Cancel = {
+		[Lang.ZH_Hans] = "取消",
+		[Lang.ZH_Hant] = "取消",
+		[Lang.EN] = "Cancel",
+	},
+	RefinePills = {
+		[Lang.ZH_Hans] = "炼制丹药",
+		[Lang.ZH_Hant] = "煉製丹藥",
+		[Lang.EN] = "Refine Pills",
+	},
+	MeridianStacks = {
+		[Lang.ZH_Hans] = "份数:",
+		[Lang.ZH_Hant] = "份數:",
+		[Lang.EN] = "Stacks:",
+	},
+	MeridianRefineTitle = {
+		[Lang.ZH_Hans] = "消耗 %d 经脉点炼制丹药",
+		[Lang.ZH_Hant] = "消耗 %d 經脈點煉製丹藥",
+		[Lang.EN] = "Refine %d Meridian Points into Pills",
+	},
 	UpgradeAll = {
 		[Lang.ZH_Hans] = "全部升级",
 		[Lang.ZH_Hant] = "全部升級",
