@@ -11,6 +11,7 @@ local ALERT_SAVE_CLASS_PATH = "/Script/JH.JHNeoUIAlert_Content_Save"
 local ALERT_EDIT_BP_CLASS_PATH = "/Game/JH/JHNeoUI/Modules/Alert/Save/BPCMP_JHAlert_Save_Edit.BPCMP_JHAlert_Save_Edit_C"
 local ALERT_EDIT_SHOW_FN = ALERT_EDIT_BP_CLASS_PATH .. ":EVT_AlertShow"
 local HANDLE_UI_ACTION_FN = "/Script/NeoUI.NeoUIUniversalModuleVMBase:HandleUIAction"
+local HANDLE_LIST_ITEM_CLICK_FN = "/Script/JH.JHNeoUISaveFilesVM:HandleListItemClick"
 
 local CELL_MANUAL_CLASS_PATH =
 	"/Game/JH/JHNeoUI/Modules/SaveFiles/BPVE_SaveFilesCell_Manual.BPVE_SaveFilesCell_Manual_C"
@@ -179,6 +180,7 @@ function M.enable(log)
 	local cellTooltips = {}
 
 	local hookedUiAction = false
+	local hookedListItemClick = false
 	local hookedEditShowBP = false
 	local hookedModifyBtn = false
 	---@type table<string, boolean>
@@ -410,8 +412,58 @@ function M.enable(log)
 
 	local function tryHookAlert()
 		tryHookEditShowBP()
+		if not hookedListItemClick then
+			local fn = StaticFindObject(HANDLE_LIST_ITEM_CLICK_FN)
+			if fn and fn:IsValid() then
+				-- CreateNewSave / OverwriteSave open BPCMP_JHAlert_Save_Edit directly from
+				-- HandleListItemClick (v1.24.32: 0x1410eb6c0) without triggering ModifyName.
+				local ok = safeRegisterHook(HANDLE_LIST_ITEM_CLICK_FN, function(Context, DataParam)
+					local vm = Context:get() --[[@as UJHNeoUISaveFilesVM?]]
+					if not vm or not vm:IsValid() then
+						return
+					end
+					local okLoad, isLoad = pcall(function()
+						return vm:IsLoadMode()
+					end)
+					if okLoad and isLoad then
+						return
+					end
+					local data = DataParam:get() --[[@as UAnyTypeUniversalPointerBase?]]
+					if not data or not data:IsValid() then
+						return
+					end
+					local okManual, isManual = pcall(function()
+						---@diagnostic disable-next-line: undefined-field, param-type-mismatch
+						return data:GetValueSafe_Bool("is_manual")
+					end)
+					if not okManual or not isManual then
+						return
+					end
+					ObjectCache.set("JHNeoUISaveFilesVM", vm)
+					local okId, id = pcall(function()
+						---@diagnostic disable-next-line: undefined-field, param-type-mismatch
+						return data:GetValueSafe_Int32("save_id")
+					end)
+					if okId and type(id) == "number" and id >= 0 then
+						pendingSlotIndex = id
+					else
+						-- Empty slots have save_id < 0; v1.24.32: 0x1410eb6c0 uses "index" as slot index.
+						local okIdx, idx = pcall(function()
+							---@diagnostic disable-next-line: undefined-field, param-type-mismatch
+							return data:GetValueSafe_Int32("index")
+						end)
+						pendingSlotIndex = (okIdx and type(idx) == "number" and idx >= 0) and idx or nil
+					end
+					pendingCell = nil
+					pendingAlert = ObjectCache.get("BPCMP_JHAlert_Save_Edit_C") --[[@as UJHNeoUIAlert_Content_Save?]]
+				end, nil, log)
+				if ok then
+					hookedListItemClick = true
+				end
+			end
+		end
 		if hookedUiAction then
-			return true
+			return hookedListItemClick
 		end
 		local fn = StaticFindObject(HANDLE_UI_ACTION_FN)
 		if not fn or not fn:IsValid() then
@@ -419,6 +471,11 @@ function M.enable(log)
 		end
 		local ok = safeRegisterHook(HANDLE_UI_ACTION_FN, function(Context, ActionNameParam, DataParam)
 			local actionName = toLuaString(ActionNameParam:get())
+			if actionName == "Delete" then
+				pendingSlotIndex = nil
+				pendingCell = nil
+				return
+			end
 			if actionName ~= "ModifyName" then
 				return
 			end
@@ -442,7 +499,7 @@ function M.enable(log)
 		if ok then
 			hookedUiAction = true
 		end
-		return hookedUiAction
+		return hookedUiAction and hookedListItemClick
 	end
 
 	---@param classPath string
