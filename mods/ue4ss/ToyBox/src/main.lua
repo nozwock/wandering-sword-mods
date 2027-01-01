@@ -19,6 +19,7 @@ local function getScriptDir()
 	return source:match("^(.*[/\\])") or "./"
 end
 
+local inspect = require("inspect")
 local tinytoml = require("tinytoml")
 local configPath = getScriptDir() .. "../config.toml"
 log("Initializing...")
@@ -29,6 +30,7 @@ if not ok then
 end
 ---@type ToyBoxConfig
 local Config = ok and parsed or {}
+log("Config:", inspect(Config))
 
 if ModRef then
 	ModRef:SetSharedVariable("ToyBox_Enabled", true)
