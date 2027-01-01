@@ -115,3 +115,7 @@ end
 if Config.aiFirstCultivation then
 	require("tweaks.ai_first_cultivation").enable(log, Config.aiFirstCultivationAllowRecovery)
 end
+
+if Config.clearNotifications then
+	require("tweaks.clear_notifications").enable(log)
+end

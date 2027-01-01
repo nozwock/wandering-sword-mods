@@ -92,3 +92,7 @@ aiFirstCultivation = false
 # When true (and aiFirstCultivation is true), still keep vanilla healing/mana-recovery picks when HP
 # is below 50% or MP is below 30%. Set to false to always follow slot order.
 aiFirstCultivationAllowRecovery = true
+
+# When true, clears item and message notifications when returning to the main menu or loading
+# another save.
+clearNotifications = true

@@ -30,3 +30,4 @@ Edit [`config.toml`](assets/config.toml) to toggle each option:
 - `sparShareMP`: (default `0.3`) Fraction of the protagonist's Martial Points earned from winning a spar that is also granted to other party members (`0.3` = `30%`, matching the benched share in normal battles).
 - `meridianRefineCost`: (default `50`) Meridian Points required per stack when using **Refine Pills** in the Meridian Map pane to convert Meridian Points into transferable pills.
 - `aiFirstCultivation`: (default `false`) Party members in Auto mode pick the first usable equipped cultivation skill in slot order instead of vanilla's priority order.
+- `clearNotifications`: (default `true`) Clears item and message notifications when returning to the main menu or loading another save.

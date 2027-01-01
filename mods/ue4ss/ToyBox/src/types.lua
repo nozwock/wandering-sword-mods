@@ -24,6 +24,7 @@
 ---@field meridianRefineCost integer
 ---@field aiFirstCultivation boolean
 ---@field aiFirstCultivationAllowRecovery boolean
+---@field clearNotifications boolean
 
 ---@alias ToyBoxLog fun(...: any)
 
