@@ -1,6 +1,9 @@
+set dotenv-load
+
 luabundle := env("LUABUNDLE", "luabundle")
 lua_version := "5.4"
 tree := ".lua_modules"
+ue4ss_mods_dir := env("UE4SS_MODS_DIR", "")
 
 [no-cd]
 [script]
@@ -32,6 +35,33 @@ _check_rockspec mod_path: (_check_mod mod_path)
         exit 1
     fi
 
+[script]
+_check_ue4ss_mods_dir:
+    set -euo pipefail
+    if [ -z "{{ ue4ss_mods_dir }}" ]; then
+        echo "error: UE4SS_MODS_DIR is not set (add it to .env or pass it in the environment)" >&2
+        exit 1
+    fi
+    if [ ! -d "{{ ue4ss_mods_dir }}" ]; then
+        echo "error: UE4SS_MODS_DIR does not exist: {{ ue4ss_mods_dir }}" >&2
+        exit 1
+    fi
+
+[no-cd]
+[script]
+_stage mod_dir target_dir:
+    set -euo pipefail
+    if [ ! -d "{{ mod_dir }}/build" ] || [ -z "$(ls -A "{{ mod_dir }}/build")" ]; then
+        echo "error: build output is missing or empty in {{ mod_dir }}/build" >&2
+        exit 1
+    fi
+    mkdir -p "{{ target_dir }}/Scripts"
+    if [ -d "{{ mod_dir }}/assets" ]; then
+        cp -a "{{ mod_dir }}/assets/." "{{ target_dir }}/"
+    fi
+    touch "{{ target_dir }}/enabled.txt"
+    cp -a "{{ mod_dir }}/build/." "{{ target_dir }}/Scripts/"
+
 # Install Lua dependencies for a mod directory into its local LuaRocks tree
 [no-cd]
 [script]
@@ -57,23 +87,30 @@ zip mod_path: (build mod_path)
     set -euo pipefail
     mod_dir="$(realpath -m "{{ mod_path }}")"
     mod_name="$(basename "$mod_dir")"
-    if [ ! -d "$mod_dir/build" ] || [ -z "$(ls -A "$mod_dir/build")" ]; then
-        echo "error: build output is missing or empty in $mod_dir/build" >&2
-        exit 1
-    fi
-
     staging="$(mktemp -d)"
     trap 'rm -rf "$staging"' EXIT
 
-    mkdir -p "$staging/$mod_name/Scripts"
-    if [ -d "$mod_dir/assets" ]; then
-        cp -a "$mod_dir/assets/." "$staging/$mod_name/"
-    fi
-    touch "$staging/$mod_name/enabled.txt"
-    cp -a "$mod_dir/build/." "$staging/$mod_name/Scripts/"
+    "{{ just_executable() }}" --justfile "{{ justfile() }}" _stage "$mod_dir" "$staging/$mod_name"
 
     dist_dir="$mod_dir/dist"
     mkdir -p "$dist_dir"
     rm -f "$dist_dir/$mod_name.zip"
 
     (cd "$staging" && zip -r "$dist_dir/$mod_name.zip" "$mod_name")
+
+# Build and copy the distributable mod folder into UE4SS_MODS_DIR (set via .env or environment)
+[no-cd]
+[script]
+dev mod_path: _check_ue4ss_mods_dir (build mod_path)
+    set -euo pipefail
+    mod_dir="$(realpath -m "{{ mod_path }}")"
+    mod_name="$(basename "$mod_dir")"
+    staging="$(mktemp -d)"
+    trap 'rm -rf "$staging"' EXIT
+
+    "{{ just_executable() }}" --justfile "{{ justfile() }}" _stage "$mod_dir" "$staging/$mod_name"
+
+    dest="{{ ue4ss_mods_dir }}/$mod_name"
+    rm -rf "$dest"
+    cp -a "$staging/$mod_name" "$dest"
+    echo "Deployed $mod_name to $dest"
