@@ -119,3 +119,7 @@ end
 if Config.clearNotifications then
 	require("tweaks.clear_notifications").enable(log)
 end
+
+if Config.stackNotifications then
+	require("tweaks.stack_notifications").enable(log)
+end

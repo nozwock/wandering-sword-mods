@@ -96,3 +96,7 @@ aiFirstCultivationAllowRecovery = true
 # When true, clears item and message notifications when returning to the main menu or loading
 # another save.
 clearNotifications = true
+
+# When true, merges duplicate queued left-side notifications (items, materials, coins, etc.) into a
+# single stacked notification instead of one per unit, and drops zero-quantity ones.
+stackNotifications = true
