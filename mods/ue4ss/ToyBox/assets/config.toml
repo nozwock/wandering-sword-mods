@@ -100,3 +100,7 @@ clearNotifications = true
 # When true, merges duplicate queued left-side notifications (items, materials, coins, etc.) into a
 # single stacked notification instead of one per unit, and drops zero-quantity ones.
 stackNotifications = true
+
+# When true, speeds up central notification banners (e.g. Mastery, Meridian Points) when many are
+# queued so the backlog clears faster.
+fastNotifications = true

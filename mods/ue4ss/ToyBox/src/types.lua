@@ -26,6 +26,7 @@
 ---@field aiFirstCultivationAllowRecovery boolean
 ---@field clearNotifications boolean
 ---@field stackNotifications boolean
+---@field fastNotifications boolean
 
 ---@alias ToyBoxLog fun(...: any)
 

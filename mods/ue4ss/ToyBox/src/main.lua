@@ -123,3 +123,7 @@ end
 if Config.stackNotifications then
 	require("tweaks.stack_notifications").enable(log)
 end
+
+if Config.fastNotifications then
+	require("tweaks.fast_notifications").enable(log)
+end
