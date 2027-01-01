@@ -11,9 +11,24 @@ local function log(...)
 	print(string.format("[%s] %s\n", MOD_NAME, table.concat(parts, " ")))
 end
 
----@type ToyBoxConfig
-local Config = require("config")
+local function getScriptDir()
+	local source = debug.getinfo(1, "S").source
+	if source:sub(1, 1) == "@" then
+		source = source:sub(2)
+	end
+	return source:match("^(.*[/\\])") or "./"
+end
+
+local tinytoml = require("tinytoml")
+local configPath = getScriptDir() .. "../config.toml"
 log("Initializing...")
+
+local ok, parsed = pcall(tinytoml.parse, configPath)
+if not ok then
+	log(string.format("Failed to load %s: %s", configPath, tostring(parsed)))
+end
+---@type ToyBoxConfig
+local Config = ok and parsed or {}
 
 if ModRef then
 	ModRef:SetSharedVariable("ToyBox_Enabled", true)

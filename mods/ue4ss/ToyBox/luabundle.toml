@@ -4,6 +4,5 @@ paths = ["src"]
 luarocks_tree = ".lua_modules"
 lua_version = "5.4"
 format = "load"
-copy_external = ["config"]
 external = ["UEHelpers", "UEHelpers.*"]
 check_cmd = "luac5.4 -p -"

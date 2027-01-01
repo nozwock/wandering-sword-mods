@@ -11,7 +11,7 @@ build:
     rm -rf build
     {{ luabundle }} --config luabundle.toml
 
-# Package build/ into a UE4SS-compatible zip archive
+# Package build/ and assets/ into a UE4SS-compatible zip archive
 [script]
 zip: build
     set -euo pipefail
@@ -20,6 +20,7 @@ zip: build
     trap 'rm -rf "$staging"' EXIT
 
     mkdir -p "$staging/{{ mod_name }}/Scripts"
+    cp -a assets/. "$staging/{{ mod_name }}/"
     touch "$staging/{{ mod_name }}/enabled.txt"
 
     cp -a build/. "$staging/{{ mod_name }}/Scripts/"

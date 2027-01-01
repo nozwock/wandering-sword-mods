@@ -5,6 +5,7 @@ source = {
 }
 dependencies = {
 	"lua >= 5.4",
+	"tinytoml >= 1.0, < 2.0",
 }
 build = {
 	type = "none",
