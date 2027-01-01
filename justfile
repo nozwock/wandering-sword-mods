@@ -19,22 +19,6 @@ _check_mod mod_path:
         exit 1
     fi
 
-[no-cd]
-[script]
-_check_rockspec mod_path: (_check_mod mod_path)
-    set -euo pipefail
-    mod_dir="$(realpath -m "{{ mod_path }}")"
-    mapfile -t rockspecs < <(find "$mod_dir" -maxdepth 1 -type f -name '*.rockspec' | sort)
-    if [ "${#rockspecs[@]}" -eq 0 ]; then
-        echo "error: no .rockspec file found in $mod_dir" >&2
-        exit 1
-    fi
-    if [ "${#rockspecs[@]}" -gt 1 ]; then
-        echo "error: multiple .rockspec files found in $mod_dir:" >&2
-        printf '  %s\n' "${rockspecs[@]}" >&2
-        exit 1
-    fi
-
 [script]
 _check_ue4ss_mods_dir:
     set -euo pipefail
@@ -62,19 +46,27 @@ _stage mod_dir target_dir:
     touch "{{ target_dir }}/enabled.txt"
     cp -a "{{ mod_dir }}/build/." "{{ target_dir }}/Scripts/"
 
-# Install Lua dependencies for a mod directory into its local LuaRocks tree
+# Install Lua dependencies for a mod directory into its local LuaRocks tree (no-op if no rockspec)
 [no-cd]
 [script]
-deps mod_path: (_check_rockspec mod_path)
+deps mod_path: (_check_mod mod_path)
     set -euo pipefail
     mod_dir="$(realpath -m "{{ mod_path }}")"
-    rockspec="$(find "$mod_dir" -maxdepth 1 -type f -name '*.rockspec' -print -quit)"
-    luarocks --lua-version {{ lua_version }} --tree "$mod_dir/{{ tree }}" install --only-deps "$rockspec"
+    mapfile -t rockspecs < <(find "$mod_dir" -maxdepth 1 -type f -name '*.rockspec' | sort)
+    if [ "${#rockspecs[@]}" -eq 0 ]; then
+        exit 0
+    fi
+    if [ "${#rockspecs[@]}" -gt 1 ]; then
+        echo "error: multiple .rockspec files found in $mod_dir:" >&2
+        printf '  %s\n' "${rockspecs[@]}" >&2
+        exit 1
+    fi
+    luarocks --lua-version {{ lua_version }} --tree "$mod_dir/{{ tree }}" install --only-deps "${rockspecs[0]}"
 
 # Clean <mod>/build/ and bundle a mod using its luabundle.toml
 [no-cd]
 [script]
-build mod_path: (_check_mod mod_path)
+build mod_path: (deps mod_path)
     set -euo pipefail
     mod_dir="$(realpath -m "{{ mod_path }}")"
     rm -rf "$mod_dir/build"
